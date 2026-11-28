@@ -3,12 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { History, Plus, Star, Calendar, Trash2, Tag, Sparkles } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { TimelineMemory } from '../../types';
 import { formatReadableDate, getTodayDateString } from '../../utils/helpers';
 import { DateTimePicker } from '../../components/DateTimePicker';
+import { subscribeToQuickAction } from '../../utils/shortcuts';
 
 export const TimelineView: React.FC = () => {
   const { timelineMemories, addMemory, deleteMemory } = useApp();
@@ -21,6 +22,19 @@ export const TimelineView: React.FC = () => {
   const [imageEmoji, setImageEmoji] = useState('🌟');
   const [rating, setRating] = useState(5);
   const [tagsInput, setTagsInput] = useState('');
+
+  const openAddModal = useCallback(() => {
+    setTitle('');
+    setDate(getTodayDateString());
+    setDescription('');
+    setCategory('Milestone');
+    setImageEmoji('🌟');
+    setRating(5);
+    setTagsInput('');
+    setIsModalOpen(true);
+  }, []);
+
+  useEffect(() => subscribeToQuickAction('timeline', openAddModal), [openAddModal]);
 
   const sortedMemories = [...timelineMemories].sort((a, b) => b.date.localeCompare(a.date));
 
@@ -59,16 +73,7 @@ export const TimelineView: React.FC = () => {
         </div>
 
         <button
-          onClick={() => {
-            setTitle('');
-            setDate(getTodayDateString());
-            setDescription('');
-            setCategory('Milestone');
-            setImageEmoji('🌟');
-            setRating(5);
-            setTagsInput('');
-            setIsModalOpen(true);
-          }}
+          onClick={openAddModal}
           className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-theme text-white text-xs font-semibold hover:bg-accent-hover transition-colors shadow-xs self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" /> Add Memory

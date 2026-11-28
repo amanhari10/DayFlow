@@ -26,6 +26,7 @@ import { DateTimePicker } from '../../components/DateTimePicker';
 
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
 const MAX_TOTAL_ATTACHMENT_SIZE = 20 * 1024 * 1024;
+const ATTACHMENT_UPLOADS_ENABLED = false;
 
 function readAttachment(file: File): Promise<VaultAttachment> {
   return new Promise((resolve, reject) => {
@@ -538,21 +539,25 @@ export const VaultView: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="vault-attachments" className="block text-xs font-medium text-secondary-theme mb-1">
-                  Attach Images or PDFs (up to 10 MB each, 20 MB total)
-                </label>
-                <label className="flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-app border border-dashed border-theme text-xs text-secondary-theme cursor-pointer hover:border-accent-theme">
-                  <Paperclip className="w-4 h-4" />
-                  Choose files
-                  <input
-                    id="vault-attachments"
-                    type="file"
-                    accept="image/*,application/pdf"
-                    multiple
-                    onChange={handleAttachmentSelect}
-                    className="sr-only"
-                  />
-                </label>
+                {ATTACHMENT_UPLOADS_ENABLED && (
+                  <>
+                    <label htmlFor="vault-attachments" className="block text-xs font-medium text-secondary-theme mb-1">
+                      Attach Images or PDFs (up to 10 MB each, 20 MB total)
+                    </label>
+                    <label className="flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-app border border-dashed border-theme text-xs text-secondary-theme cursor-pointer hover:border-accent-theme">
+                      <Paperclip className="w-4 h-4" />
+                      Choose files
+                      <input
+                        id="vault-attachments"
+                        type="file"
+                        accept="image/*,application/pdf"
+                        multiple
+                        onChange={handleAttachmentSelect}
+                        className="sr-only"
+                      />
+                    </label>
+                  </>
+                )}
                 {attachments.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {attachments.map((attachment, index) => (

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Dumbbell,
   Plus,
@@ -17,12 +17,13 @@ import {
   Award,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { WorkoutLog, ExerciseSet } from '../../types';
+import { WorkoutLog, ExerciseSet, NutritionProfile } from '../../types';
 import { getTodayDateString } from '../../utils/helpers';
 import { DateTimePicker } from '../../components/DateTimePicker';
+import { calculateDailyCalorieTarget } from '../../utils/nutrition';
 
 export const FitnessView: React.FC = () => {
-  const { workouts, addWorkout, updateWorkout, deleteWorkout } = useApp();
+  const { workouts, addWorkout, updateWorkout, deleteWorkout, settings, updateSettings } = useApp();
 
   const [selectedType, setSelectedType] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -38,6 +39,61 @@ export const FitnessView: React.FC = () => {
   const [exercises, setExercises] = useState<ExerciseSet[]>([
     { name: 'Bench Press', sets: 4, reps: 10, weight: 65 },
   ]);
+  const [profileSex, setProfileSex] = useState<NutritionProfile['sex']>(settings.nutritionProfile?.sex || 'female');
+  const [profileAge, setProfileAge] = useState(settings.nutritionProfile?.age.toString() || '');
+  const [profileHeight, setProfileHeight] = useState(settings.nutritionProfile?.heightCm.toString() || '');
+  const [profileWeight, setProfileWeight] = useState(settings.nutritionProfile?.currentWeightKg.toString() || '');
+  const [profileActivity, setProfileActivity] = useState<NutritionProfile['activityLevel']>(
+    settings.nutritionProfile?.activityLevel || 'sedentary'
+  );
+  const [profileGoal, setProfileGoal] = useState<NutritionProfile['goal']>(settings.nutritionProfile?.goal || 'maintain');
+  const [profileMessage, setProfileMessage] = useState('');
+
+  useEffect(() => {
+    const profile = settings.nutritionProfile;
+    if (!profile) return;
+    setProfileSex(profile.sex);
+    setProfileAge(profile.age.toString());
+    setProfileHeight(profile.heightCm.toString());
+    setProfileWeight(profile.currentWeightKg.toString());
+    setProfileActivity(profile.activityLevel);
+    setProfileGoal(profile.goal);
+  }, [settings.nutritionProfile]);
+
+  const calorieTarget = useMemo(
+    () => calculateDailyCalorieTarget(settings.nutritionProfile),
+    [settings.nutritionProfile]
+  );
+
+  const handleProfileSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const profile: NutritionProfile = {
+      sex: profileSex,
+      age: Number(profileAge),
+      heightCm: Number(profileHeight),
+      currentWeightKg: Number(profileWeight),
+      activityLevel: profileActivity,
+      goal: profileGoal,
+    };
+
+    if (
+      !Number.isFinite(profile.age) ||
+      profile.age < 18 ||
+      profile.age > 100 ||
+      !Number.isFinite(profile.heightCm) ||
+      profile.heightCm < 100 ||
+      profile.heightCm > 250 ||
+      !Number.isFinite(profile.currentWeightKg) ||
+      profile.currentWeightKg < 30 ||
+      profile.currentWeightKg > 350
+    ) {
+      setProfileMessage('Enter an adult age, height, and weight within the listed ranges.');
+      return;
+    }
+
+    await updateSettings({ nutritionProfile: profile });
+    setProfileMessage('Nutrition profile saved.');
+  };
 
   const openAddModal = () => {
     setEditingLog(null);
@@ -191,6 +247,109 @@ export const FitnessView: React.FC = () => {
           <span className="text-[11px] text-secondary-theme">Avg. workout length</span>
         </div>
       </div>
+
+      <section className="p-5 rounded-2xl bg-card border border-theme shadow-xs">
+        <div className="flex items-start justify-between gap-4 mb-4">
+          <div>
+            <h2 className="font-bold text-primary-theme">Nutrition goal & calorie estimate</h2>
+            <p className="text-xs text-secondary-theme mt-1">
+              Used by the Meal Planner to compare logged meal calories with your daily estimate.
+            </p>
+          </div>
+          {calorieTarget !== null && (
+            <span className="text-sm font-bold text-accent-theme whitespace-nowrap">{calorieTarget.toLocaleString()} kcal/day</span>
+          )}
+        </div>
+
+        <form onSubmit={handleProfileSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <label className="text-xs font-medium text-secondary-theme">
+            Sex used by the estimate
+            <select
+              value={profileSex}
+              onChange={(event) => setProfileSex(event.target.value as NutritionProfile['sex'])}
+              className="mt-1 w-full px-3 py-2 rounded-xl bg-app border border-theme text-sm text-primary-theme"
+            >
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </label>
+          <label className="text-xs font-medium text-secondary-theme">
+            Age (18–100)
+            <input
+              type="number"
+              min="18"
+              max="100"
+              required
+              value={profileAge}
+              onChange={(event) => setProfileAge(event.target.value)}
+              className="mt-1 w-full px-3 py-2 rounded-xl bg-app border border-theme text-sm text-primary-theme"
+            />
+          </label>
+          <label className="text-xs font-medium text-secondary-theme">
+            Height (cm)
+            <input
+              type="number"
+              min="100"
+              max="250"
+              step="0.1"
+              required
+              value={profileHeight}
+              onChange={(event) => setProfileHeight(event.target.value)}
+              className="mt-1 w-full px-3 py-2 rounded-xl bg-app border border-theme text-sm text-primary-theme"
+            />
+          </label>
+          <label className="text-xs font-medium text-secondary-theme">
+            Current weight (kg)
+            <input
+              type="number"
+              min="30"
+              max="350"
+              step="0.1"
+              required
+              value={profileWeight}
+              onChange={(event) => setProfileWeight(event.target.value)}
+              className="mt-1 w-full px-3 py-2 rounded-xl bg-app border border-theme text-sm text-primary-theme"
+            />
+          </label>
+          <label className="text-xs font-medium text-secondary-theme">
+            Activity level
+            <select
+              value={profileActivity}
+              onChange={(event) => setProfileActivity(event.target.value as NutritionProfile['activityLevel'])}
+              className="mt-1 w-full px-3 py-2 rounded-xl bg-app border border-theme text-sm text-primary-theme"
+            >
+              <option value="sedentary">Sedentary</option>
+              <option value="light">Lightly active</option>
+              <option value="moderate">Moderately active</option>
+              <option value="active">Very active</option>
+              <option value="very_active">Extra active</option>
+            </select>
+          </label>
+          <label className="text-xs font-medium text-secondary-theme">
+            Goal
+            <select
+              value={profileGoal}
+              onChange={(event) => setProfileGoal(event.target.value as NutritionProfile['goal'])}
+              className="mt-1 w-full px-3 py-2 rounded-xl bg-app border border-theme text-sm text-primary-theme"
+            >
+              <option value="lose">Weight loss</option>
+              <option value="maintain">Maintain weight</option>
+              <option value="gain">Weight gain</option>
+            </select>
+          </label>
+          <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2">
+            <p className="text-[11px] text-secondary-theme max-w-2xl">
+              This adult calorie estimate uses the Mifflin–St Jeor equation and an activity multiplier, with a modest goal adjustment. It is a general estimate, not medical advice; individual needs vary.
+            </p>
+            <div className="flex items-center gap-3">
+              {profileMessage && <span role="status" className="text-xs text-secondary-theme">{profileMessage}</span>}
+              <button type="submit" className="px-4 py-2 rounded-xl bg-accent-theme text-white text-xs font-semibold hover:opacity-95">
+                Save nutrition profile
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
 
       {/* Filters & Search */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-theme">

@@ -25,6 +25,7 @@ import { ThemeMode, AccentColor, Priority, CalendarViewType, UserSettings } from
 import { exportTasksToCSV, exportEventsToCSV, exportBirthdaysToCSV, downloadBlob } from '../utils/helpers';
 import { CURRENCY_OPTIONS } from '../utils/currency';
 import { QuickLinksPanel } from '../components/QuickLinksPanel';
+import { AccountSettingsPanel } from '../components/AccountSettingsPanel';
 
 type SidebarSectionKey = keyof UserSettings['sidebarSections'];
 
@@ -184,10 +185,15 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleFactoryReset = async () => {
-    await resetAllData();
-    setIsResetConfirmOpen(false);
-    setActionMessage('All local data completely cleared.');
-    setTimeout(() => setActionMessage(null), 4000);
+    try {
+      await resetAllData();
+      setIsResetConfirmOpen(false);
+      setActionMessage('All DayFlow records in your account were deleted.');
+      setTimeout(() => setActionMessage(null), 4000);
+    } catch (err) {
+      console.error(err);
+      setActionMessage(err instanceof Error ? `Unable to clear account data: ${err.message}` : 'Unable to clear account data.');
+    }
   };
 
   const accentOptions: { name: AccentColor; label: string; colorClass: string }[] = [
@@ -206,7 +212,7 @@ export const SettingsView: React.FC = () => {
           <SettingsIcon className="w-7 h-7 text-accent-theme" /> Settings & Data Management
         </h2>
         <p className="text-xs sm:text-sm text-secondary-theme mt-1">
-          Customize themes, accent colors, preferences, JSON backups, and local storage.
+          Customize themes, account details, preferences, and your cloud-stored DayFlow data.
         </p>
       </div>
 
@@ -326,6 +332,8 @@ export const SettingsView: React.FC = () => {
           </button>
         </div>
       </form>
+
+      <AccountSettingsPanel />
 
       {/* SECTION 3: BUDGET CURRENCY */}
       <div className="bg-card-theme rounded-2xl border border-theme shadow-xs p-6 space-y-4">
@@ -506,7 +514,7 @@ export const SettingsView: React.FC = () => {
               <Database className="w-4 h-4 text-accent-theme" /> Data Backup & Portability
             </h3>
             <p className="text-xs text-secondary-theme">
-              Export and restore all application state locally via JSON, or download individual CSVs.
+              Export or restore your account data via JSON, or download individual CSVs.
             </p>
           </div>
         </div>
@@ -595,7 +603,7 @@ export const SettingsView: React.FC = () => {
             <AlertTriangle className="w-4 h-4" /> Danger Zone
           </h3>
           <p className="text-xs text-secondary-theme">
-            Permanently erase all locally stored data from your browser.
+            Permanently erase all DayFlow records in your Supabase account. Legacy IndexedDB and localStorage data on this device is not removed.
           </p>
         </div>
 
@@ -609,7 +617,7 @@ export const SettingsView: React.FC = () => {
         ) : (
           <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-3">
             <p className="text-xs font-bold text-rose-500">
-              ⚠️ Are you sure? This will delete all tasks, events, birthdays, habits, and notes from IndexedDB. This action cannot be undone.
+              Are you sure? This permanently deletes all DayFlow records in your account but leaves legacy local browser data untouched. This action cannot be undone.
             </p>
             <div className="flex gap-2">
               <button

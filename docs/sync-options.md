@@ -12,6 +12,6 @@ DayFlow currently stores records and attachments in the browser's IndexedDB. Cro
 
 ## Recommendation and approval gate
 
-Evaluate user-owned provider storage first if avoiding a DayFlow-held content database is the priority. It still means the provider stores the content, and it requires an explicit encryption, recovery, OAuth-scope, and conflict strategy. If neither Google Drive nor OneDrive is acceptable, a manual encrypted export/import workflow is safer and simpler than pretending login alone can sync data.
+The owner approved Supabase Authentication plus Postgres with row-level security for account access and cross-device data storage. The client stores each user's DayFlow records in a generic Postgres table and relies on RLS policies keyed to `auth.uid()`. This is not end-to-end encryption; Supabase can access stored content.
 
-No authentication, cloud storage, relay, deployment, or paid resource should be implemented until the owner selects and approves a storage approach. Google Drive versus OneDrive and the encryption/key-recovery model remain undecided.
+The code, SQL migration, and RLS test are in the repository. No Supabase project has been created or configured, and no deployment or paid resource has been provisioned. The owner must configure the project, email redirects, environment variables, and account-deletion Edge Function as documented in [README.md](../README.md). Google Drive/OneDrive and relay remain alternatives only if the owner later changes the approved architecture.

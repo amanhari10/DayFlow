@@ -226,6 +226,7 @@ export interface SkillCert {
   proficiency: number; // 1 - 5
   status: 'learning' | 'certified' | 'expert';
   credentialUrl?: string;
+  attachments?: VaultAttachment[];
   isDemo?: boolean;
 }
 
@@ -327,6 +328,15 @@ export interface WorkoutLog {
   isDemo?: boolean;
 }
 
+export interface NutritionProfile {
+  sex: 'female' | 'male';
+  age: number;
+  heightCm: number;
+  currentWeightKg: number;
+  activityLevel: 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
+  goal: 'lose' | 'maintain' | 'gain';
+}
+
 // 14. Wellness Tracker
 export interface WellnessLog {
   id: string;
@@ -388,6 +398,7 @@ export interface MealPlanItem {
   date: string; // YYYY-MM-DD
   mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
   dishName: string;
+  calories?: number;
   recipeNotes?: string;
   groceriesNeeded: string[];
   isDemo?: boolean;
@@ -546,6 +557,13 @@ export interface DashboardWidgetConfig {
   size?: WidgetSize;
 }
 
+export interface CustomCountdown {
+  id: string;
+  title: string;
+  targetDate: string;
+  category: 'Event' | 'Launch' | 'Personal' | 'Celebration';
+}
+
 export interface UserSettings {
   name: string;
   avatarEmoji: string;
@@ -568,10 +586,15 @@ export interface UserSettings {
   };
   quickLinks: QuickLink[];
   showQuickLinksInSidebar: boolean;
+  pinnedViews: ActiveView[];
+  assistantConfirmBeforeCreate: boolean;
   dashboardWidgets: DashboardWidgetConfig[];
   enabledModules: Record<string, boolean>;
   morningRoutine: { id: string; title: string; durationMins: number; completed: boolean }[];
   eveningRoutine: { id: string; title: string; durationMins: number; completed: boolean }[];
+  nutritionProfile?: NutritionProfile;
+  customDailyCalorieGoal?: number;
+  customCountdowns?: CustomCountdown[];
 }
 
 export interface BackupData {

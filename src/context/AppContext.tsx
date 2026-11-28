@@ -51,6 +51,22 @@ import {
   calculateBirthdayInfo,
 } from '../utils/helpers';
 import { soundService } from '../utils/audio';
+import { dispatchQuickAction, QuickActionTarget } from '../utils/shortcuts';
+import { useAuth } from '../auth/AuthContext';
+
+const QUICK_ACTION_TARGETS: Partial<Record<ActiveView, QuickActionTarget>> = {
+  timeline: 'timeline',
+  meals: 'meals',
+  finances: 'finances',
+  notes: 'notes',
+  tasks: 'tasks',
+  skills: 'skills',
+};
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement
+    && (target.isContentEditable || target.closest('input, textarea, select') !== null);
+}
 
 interface AppContextType {
   // Core Data
@@ -268,6 +284,8 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { profile } = useAuth();
+  const accountNameRef = useRef(profile?.full_name);
   // Base State
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -277,14 +295,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [notes, setNotes] = useState<Note[]>([]);
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [settings, setSettings] = useState<UserSettings>(() => {
-    try {
-      const saved = localStorage.getItem('dayflow_settings');
-      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
-    } catch {
-      return DEFAULT_SETTINGS;
-    }
-  });
+  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+  const settingsRef = useRef(settings);
+  const settingsWriteQueueRef = useRef(Promise.resolve());
 
   // Expansion State
   const [goals, setGoals] = useState<LifeGoal[]>([]);
@@ -388,14 +401,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Persist settings
   const updateSettings = useCallback(
     async (newSettings: Partial<UserSettings>) => {
-      setSettings((prev) => {
-        const updated = { ...prev, ...newSettings };
-        try {
-          localStorage.setItem('dayflow_settings', JSON.stringify(updated));
-        } catch {}
-        db.put(STORES.SETTINGS, { key: 'user_settings', value: updated }).catch(() => {});
-        return updated;
+      const operation = settingsWriteQueueRef.current.then(async () => {
+        const updated = { ...settingsRef.current, ...newSettings };
+        await db.put(STORES.SETTINGS, { key: 'user_settings', value: updated });
+        settingsRef.current = updated;
+        setSettings(updated);
       });
+      settingsWriteQueueRef.current = operation.catch(() => undefined);
+      try {
+        await operation;
+        setStorageError(null);
+      } catch (error) {
+        console.error('Unable to save account settings:', error);
+        setStorageError('Unable to save your account settings to Supabase. Check your connection and try again.');
+        throw error;
+      }
     },
     []
   );
@@ -419,16 +439,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsQuickAddOpen(true);
   }, []);
 
-  // Keyboard shortcuts (Cmd/Ctrl + K, Cmd+Option/Ctrl+Alt + N, Escape)
+  // Keyboard shortcuts (Cmd/Ctrl + K, Alt+Shift + N, Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+        if (isEditableTarget(e.target)) return;
+        const target = QUICK_ACTION_TARGETS[activeView];
+        e.preventDefault();
+        if (target) dispatchQuickAction(target);
+        else setIsQuickAddOpen(true);
+        return;
+      }
+
       const hasPrimaryModifier = e.metaKey || e.ctrlKey;
       if (hasPrimaryModifier && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
-      } else if (hasPrimaryModifier && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
-        e.preventDefault();
-        setIsQuickAddOpen(true);
       } else if (e.key === 'Escape') {
         setIsSearchOpen(false);
         setIsQuickAddOpen(false);
@@ -436,7 +462,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [activeView]);
 
   // Load all data on mount
   useEffect(() => {
@@ -603,14 +629,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         setNotifications(savedNotifs);
-        if (savedSettingsRecord && savedSettingsRecord.value) {
-          setSettings((prev) => ({ ...prev, ...savedSettingsRecord.value }));
-        }
+        const loadedSettings = {
+          ...DEFAULT_SETTINGS,
+          ...(savedSettingsRecord?.value ?? {}),
+          ...(!savedSettingsRecord?.value && accountNameRef.current ? { name: accountNameRef.current } : {}),
+        };
+        settingsRef.current = loadedSettings;
+        setSettings(loadedSettings);
       } catch (err) {
         console.error('Error initializing DayFlow data:', err);
         if (isMounted) {
           setStorageError(
-            'Unable to connect to local browser storage (IndexedDB). Data may not persist if browser is in extreme privacy mode.'
+            'Unable to load your account data from Supabase. Check your connection and account configuration, then reload.'
           );
         }
       } finally {
@@ -767,8 +797,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             timestamp: new Date().toISOString(),
           };
 
-          db.put(STORES.FOCUS_SESSIONS, newSession).catch(() => {});
-          setFocusSessions((prev) => [newSession, ...prev]);
+          void db.put(STORES.FOCUS_SESSIONS, newSession)
+            .then(() => setFocusSessions((prev) => [newSession, ...prev]))
+            .catch((error: unknown) => {
+              console.error('Unable to save completed focus session:', error);
+              setStorageError('Unable to save a completed focus session to Supabase.');
+            });
 
           if (settings.browserNotifications && 'Notification' in window && Notification.permission === 'granted') {
             new Notification('DayFlow Focus Session Finished! ⏱️', {
@@ -1061,14 +1095,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const togglePinNote = useCallback(async (id: string): Promise<void> => {
-    setNotes((prev) => {
-      const target = prev.find((n) => n.id === id);
-      if (!target) return prev;
-      const updated = { ...target, pinned: !target.pinned, updatedAt: new Date().toISOString() };
-      db.put(STORES.NOTES, updated).catch(() => {});
-      return prev.map((n) => (n.id === id ? updated : n));
-    });
-  }, []);
+    const target = notes.find((note) => note.id === id);
+    if (!target) return;
+    const updated = { ...target, pinned: !target.pinned, updatedAt: new Date().toISOString() };
+    await db.put(STORES.NOTES, updated);
+    setNotes((prev) => prev.map((note) => (note.id === id ? updated : note)));
+  }, [notes]);
 
   // ---------------------------------------------------------------------------
   // EXPANSION MODULES CRUD
@@ -1186,14 +1218,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setJobApplications((prev) => prev.filter((j) => j.id !== id));
   }, []);
   const updateJobStatus = useCallback(async (id: string, status: JobStatus) => {
-    setJobApplications((prev) => {
-      const target = prev.find((j) => j.id === id);
-      if (!target) return prev;
-      const updated = { ...target, status };
-      db.put(STORES.JOB_APPLICATIONS, updated).catch(() => {});
-      return prev.map((j) => (j.id === id ? updated : j));
-    });
-  }, []);
+    const target = jobApplications.find((job) => job.id === id);
+    if (!target) return;
+    const updated = { ...target, status };
+    await db.put(STORES.JOB_APPLICATIONS, updated);
+    setJobApplications((prev) => prev.map((job) => (job.id === id ? updated : job)));
+  }, [jobApplications]);
 
   // Knowledge Items
   const addKnowledge = useCallback(async (data: Omit<KnowledgeItem, 'id' | 'createdAt'>): Promise<KnowledgeItem> => {
@@ -1375,20 +1405,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setHouseholdChores((prev) => prev.filter((c) => c.id !== id));
   }, []);
   const toggleChoreDone = useCallback(async (id: string) => {
-    setHouseholdChores((prev) => {
-      const target = prev.find((c) => c.id === id);
-      if (!target) return prev;
-      const today = getTodayDateString();
-      const updated: HouseholdChore = {
-        ...target,
-        lastCompleted: today,
-        nextDue: getNextRecurringDate(today, target.frequency === 'daily' ? 'daily' : target.frequency === 'weekly' ? 'weekly' : 'monthly'),
-      };
-      db.put(STORES.HOUSEHOLD_CHORES, updated).catch(() => {});
-      triggerCelebration();
-      return prev.map((c) => (c.id === id ? updated : c));
-    });
-  }, []);
+    const target = householdChores.find((chore) => chore.id === id);
+    if (!target) return;
+    const today = getTodayDateString();
+    const updated: HouseholdChore = {
+      ...target,
+      lastCompleted: today,
+      nextDue: getNextRecurringDate(today, target.frequency === 'daily' ? 'daily' : target.frequency === 'weekly' ? 'weekly' : 'monthly'),
+    };
+    await db.put(STORES.HOUSEHOLD_CHORES, updated);
+    setHouseholdChores((prev) => prev.map((chore) => (chore.id === id ? updated : chore)));
+    triggerCelebration();
+  }, [householdChores]);
 
   // Vault Documents
   const addVaultDoc = useCallback(async (data: Omit<VaultDocument, 'id'>): Promise<VaultDocument> => {
@@ -1620,10 +1648,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setVaultDocuments([]);
     setDecisionItems([]);
     setReviewRecords([]);
+    settingsRef.current = DEFAULT_SETTINGS;
     setSettings(DEFAULT_SETTINGS);
-    try {
-      localStorage.removeItem('dayflow_settings');
-    } catch {}
   }, []);
 
   const exportBackup = useCallback(async (): Promise<BackupData> => {

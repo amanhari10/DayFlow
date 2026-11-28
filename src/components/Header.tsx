@@ -4,7 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { Menu, Search, Plus, Bell, Play, Pause } from 'lucide-react';
+import { Menu, Search, Plus, Bell, Play, Pause, Bot } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { getTodayDateString, calculateBirthdayInfo } from '../utils/helpers';
 import { formatShortcut } from '../utils/shortcuts';
@@ -12,9 +12,10 @@ import { formatShortcut } from '../utils/shortcuts';
 interface HeaderProps {
   onOpenMobileSidebar: () => void;
   onOpenNotifications: () => void;
+  onOpenAssistant: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar, onOpenNotifications }) => {
+export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar, onOpenNotifications, onOpenAssistant }) => {
   const {
     settings,
     setIsSearchOpen,
@@ -82,11 +83,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar, onOpenNotif
           <Menu className="w-5 h-5" />
         </button>
 
-        <div>
+        <div className="min-w-0">
           <h1 className="truncate text-sm font-bold leading-tight text-primary-theme sm:text-base">
-            <span className="hidden sm:inline">{greeting}, {settings.name.split(' ')[0]}</span>
+            <span className="hidden sm:inline">
+              {greeting}, {settings.name.split(' ')[0]} <span className="hidden lg:inline">👋</span>
+            </span>
             <span className="sm:hidden">{settings.name.split(' ')[0]}</span>
-            <span className="hidden sm:inline-block">👋</span>
           </h1>
           <p className="hidden text-[11px] text-secondary-theme xl:block">
             {formattedToday}
@@ -107,6 +109,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar, onOpenNotif
           <kbd className="hidden xl:inline-block text-[10px] px-1.5 py-0.5 rounded-sm bg-secondary-theme text-muted-theme font-mono">
             {searchShortcut}
           </kbd>
+        </button>
+
+        <button
+          onClick={onOpenAssistant}
+          className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-theme bg-card-theme px-3 py-1.5 text-xs font-medium text-secondary-theme shadow-xs transition-colors hover:border-strong-theme hover:text-primary-theme"
+          title="Ask DayFlow Assistant"
+          aria-label="Open DayFlow Assistant"
+        >
+          <Bot className="h-4 w-4 text-accent-theme" />
+          <span className="hidden lg:inline">Assistant</span>
         </button>
 
         {/* Focus Timer Mini Pill (Header) */}

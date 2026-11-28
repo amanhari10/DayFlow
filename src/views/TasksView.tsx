@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   CheckCircle2,
   Circle,
@@ -25,6 +25,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { Task, Priority, TaskStatus } from '../types';
 import { getTodayDateString, formatReadableDate, formatTime12h } from '../utils/helpers';
+import { subscribeToQuickAction } from '../utils/shortcuts';
 
 type TaskTab = 'all' | 'today' | 'upcoming' | 'overdue' | 'completed' | 'kanban';
 
@@ -38,14 +39,19 @@ export const TasksView: React.FC = () => {
     moveTaskStatus,
   } = useApp();
 
+  useEffect(
+    () => subscribeToQuickAction('tasks', () => openQuickAddWithTab('task')),
+    [openQuickAddWithTab]
+  );
+
   const todayStr = getTodayDateString();
 
   const [activeTab, setActiveTab] = useState<TaskTab>('today');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPriority, setSelectedPriority] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<'dueDate' | 'priority' | 'createdAt' | 'title'>('dueDate');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<'dueDate' | 'priority' | 'createdAt' | 'title'>('priority');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<TaskStatus | null>(null);
   const [kanbanError, setKanbanError] = useState<string | null>(null);
@@ -104,11 +110,14 @@ export const TasksView: React.FC = () => {
 
       return true;
     }).sort((a, b) => {
+      const completionOrder = Number(a.status === 'completed') - Number(b.status === 'completed');
+      if (completionOrder !== 0) return completionOrder;
+
       let comparison = 0;
       if (sortBy === 'dueDate') {
         comparison = a.dueDate.localeCompare(b.dueDate);
       } else if (sortBy === 'priority') {
-        comparison = priorityWeight[b.priority] - priorityWeight[a.priority];
+        comparison = priorityWeight[a.priority] - priorityWeight[b.priority];
       } else if (sortBy === 'createdAt') {
         comparison = a.createdAt.localeCompare(b.createdAt);
       } else if (sortBy === 'title') {
@@ -121,9 +130,10 @@ export const TasksView: React.FC = () => {
 
   // Kanban columns grouping
   const kanbanColumns = useMemo(() => {
-    const todo = tasks.filter((t) => t.status === 'todo');
-    const inProgress = tasks.filter((t) => t.status === 'in_progress');
-    const completed = tasks.filter((t) => t.status === 'completed');
+    const sortByPriority = (a: Task, b: Task) => priorityWeight[b.priority] - priorityWeight[a.priority];
+    const todo = tasks.filter((t) => t.status === 'todo').sort(sortByPriority);
+    const inProgress = tasks.filter((t) => t.status === 'in_progress').sort(sortByPriority);
+    const completed = tasks.filter((t) => t.status === 'completed').sort(sortByPriority);
     return { todo, inProgress, completed };
   }, [tasks]);
 
