@@ -120,7 +120,18 @@ export const MyDayView: React.FC = () => {
 
   // Today's tasks
   const todayTasks = useMemo(() => {
-    return tasks.filter((t) => t.dueDate === todayStr);
+    const priorityWeight: Record<Task['priority'], number> = {
+      urgent: 4,
+      high: 3,
+      medium: 2,
+      low: 1,
+    };
+    return tasks
+      .filter((t) => t.dueDate === todayStr)
+      .sort((a, b) => {
+        const completionOrder = Number(a.status === 'completed') - Number(b.status === 'completed');
+        return completionOrder || priorityWeight[b.priority] - priorityWeight[a.priority];
+      });
   }, [tasks, todayStr]);
 
   const completedTodayTasks = useMemo(() => {

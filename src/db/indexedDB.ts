@@ -36,6 +36,8 @@ import {
   DecisionItem,
   ReviewRecord,
 } from '../types';
+import type { Json } from '../auth/database.types';
+import { requireSupabaseClient } from '../auth/supabase';
 
 const DB_NAME = 'dayflow_db';
 const DB_VERSION = 2;
@@ -446,4 +448,192 @@ class LocalDatabase {
   }
 }
 
-export const db = new LocalDatabase();
+const backupStoreKeys = [
+  [STORES.TASKS, 'tasks'],
+  [STORES.EVENTS, 'events'],
+  [STORES.BIRTHDAYS, 'birthdays'],
+  [STORES.HABITS, 'habits'],
+  [STORES.HABIT_CHECKINS, 'habitCheckins'],
+  [STORES.NOTES, 'notes'],
+  [STORES.FOCUS_SESSIONS, 'focusSessions'],
+  [STORES.NOTIFICATIONS, 'notifications'],
+  [STORES.GOALS, 'goals'],
+  [STORES.BUCKET_LIST, 'bucketList'],
+  [STORES.TIMELINE_MEMORIES, 'timelineMemories'],
+  [STORES.SPECIAL_DATES, 'specialDates'],
+  [STORES.STUDENT_COURSES, 'studentCourses'],
+  [STORES.SKILLS_CERTS, 'skillsCerts'],
+  [STORES.JOB_APPLICATIONS, 'jobApplications'],
+  [STORES.KNOWLEDGE_ITEMS, 'knowledgeItems'],
+  [STORES.EXPENSES, 'expenses'],
+  [STORES.SAVINGS_GOALS, 'savingsGoals'],
+  [STORES.WISHLIST, 'wishlist'],
+  [STORES.SUBSCRIPTIONS, 'subscriptions'],
+  [STORES.WORKOUTS, 'workouts'],
+  [STORES.WELLNESS_LOGS, 'wellnessLogs'],
+  [STORES.READING_BOOKS, 'readingBooks'],
+  [STORES.TRIP_PLANS, 'tripPlans'],
+  [STORES.MEAL_PLANS, 'mealPlans'],
+  [STORES.HOUSEHOLD_CHORES, 'householdChores'],
+  [STORES.VAULT_DOCUMENTS, 'vaultDocuments'],
+  [STORES.DECISION_ITEMS, 'decisionItems'],
+  [STORES.REVIEW_RECORDS, 'reviewRecords'],
+] as const;
+
+function getRecordId(storeName: StoreName, item: { id?: string; key?: string }): string {
+  const recordId = storeName === STORES.SETTINGS ? item.key : item.id;
+  if (!recordId) throw new Error(`Cannot save a ${storeName} record without an id.`);
+  return recordId;
+}
+
+class SupabaseDatabase {
+  private async getOwnerId(): Promise<string> {
+    const { data, error } = await requireSupabaseClient().auth.getSession();
+    if (error) throw error;
+    if (!data.session?.user.id) throw new Error('You must be signed in to access DayFlow data.');
+    return data.session.user.id;
+  }
+
+  async getAll<T>(storeName: StoreName): Promise<T[]> {
+    const ownerId = await this.getOwnerId();
+    const { data, error } = await requireSupabaseClient()
+      .from('dayflow_records')
+      .select('data')
+      .eq('owner_id', ownerId)
+      .eq('store_name', storeName);
+    if (error) throw error;
+    return (data ?? []).map((record) => record.data as T);
+  }
+
+  async getById<T>(storeName: StoreName, id: string): Promise<T | null> {
+    const ownerId = await this.getOwnerId();
+    const { data, error } = await requireSupabaseClient()
+      .from('dayflow_records')
+      .select('data')
+      .eq('owner_id', ownerId)
+      .eq('store_name', storeName)
+      .eq('record_id', id)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? (data.data as T) : null;
+  }
+
+  async put<T extends { id?: string; key?: string }>(storeName: StoreName, item: T): Promise<T> {
+    const ownerId = await this.getOwnerId();
+    const { error } = await requireSupabaseClient()
+      .from('dayflow_records')
+      .upsert(
+        {
+          owner_id: ownerId,
+          store_name: storeName,
+          record_id: getRecordId(storeName, item),
+          data: item as unknown as Json,
+        },
+        { onConflict: 'owner_id,store_name,record_id' }
+      );
+    if (error) throw error;
+    return item;
+  }
+
+  async putMany<T extends { id?: string; key?: string }>(storeName: StoreName, items: T[]): Promise<void> {
+    if (items.length === 0) return;
+    const ownerId = await this.getOwnerId();
+    const records = items.map((item) => ({
+      owner_id: ownerId,
+      store_name: storeName,
+      record_id: getRecordId(storeName, item),
+      data: item as unknown as Json,
+    }));
+    const { error } = await requireSupabaseClient()
+      .from('dayflow_records')
+      .upsert(records, { onConflict: 'owner_id,store_name,record_id' });
+    if (error) throw error;
+  }
+
+  async delete(storeName: StoreName, id: string): Promise<void> {
+    const { error } = await requireSupabaseClient()
+      .from('dayflow_records')
+      .delete()
+      .eq('store_name', storeName)
+      .eq('record_id', id);
+    if (error) throw error;
+  }
+
+  async clear(storeName: StoreName): Promise<void> {
+    const { error } = await requireSupabaseClient()
+      .from('dayflow_records')
+      .delete()
+      .eq('store_name', storeName);
+    if (error) throw error;
+  }
+
+  async clearAllData(): Promise<void> {
+    const ownerId = await this.getOwnerId();
+    const { error } = await requireSupabaseClient()
+      .from('dayflow_records')
+      .delete()
+      .eq('owner_id', ownerId);
+    if (error) throw error;
+  }
+
+  async purgeDemoData(): Promise<Record<string, number>> {
+    const stats: Record<string, number> = {};
+    for (const [storeName] of backupStoreKeys) {
+      const records = await this.getAll<{ id: string; isDemo?: boolean }>(storeName);
+      const demoRecords = records.filter((record) => record.isDemo && record.id);
+      for (const record of demoRecords) await this.delete(storeName, record.id);
+      if (demoRecords.length > 0) stats[storeName] = demoRecords.length;
+    }
+    return stats;
+  }
+
+  async exportFullBackup(settings: UserSettings): Promise<BackupData> {
+    const backup: Record<string, unknown> = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      settings,
+    };
+    await Promise.all(
+      backupStoreKeys.map(async ([storeName, key]) => {
+        backup[key] = await this.getAll(storeName);
+      })
+    );
+    return backup as unknown as BackupData;
+  }
+
+  async restoreFullBackup(data: BackupData, mode: 'replace' | 'merge' = 'replace'): Promise<void> {
+    if (!data || typeof data !== 'object') throw new Error('Invalid backup file format.');
+    const records: { store_name: string; record_id: string; data: Json }[] = [];
+
+    for (const [storeName, key] of backupStoreKeys) {
+      const items = (data as unknown as Record<string, unknown>)[key];
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        if (!item || typeof item !== 'object') throw new Error(`Invalid ${key} record in backup.`);
+        const record = item as { id?: string; key?: string };
+        records.push({
+          store_name: storeName,
+          record_id: getRecordId(storeName, record),
+          data: item as Json,
+        });
+      }
+    }
+
+    if (data.settings) {
+      records.push({
+        store_name: STORES.SETTINGS,
+        record_id: 'user_settings',
+        data: { key: 'user_settings', value: data.settings } as unknown as Json,
+      });
+    }
+
+    const { error } = await requireSupabaseClient().rpc('replace_dayflow_records', {
+      p_records: records as unknown as Json,
+      p_replace: mode === 'replace',
+    });
+    if (error) throw error;
+  }
+}
+
+export const localDb = new LocalDatabase();
+export const db = new SupabaseDatabase();

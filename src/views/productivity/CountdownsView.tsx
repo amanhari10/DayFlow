@@ -16,44 +16,36 @@ import {
   Flame,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import type { CustomCountdown } from '../../types';
 import { getTodayDateString, calculateBirthdayInfo } from '../../utils/helpers';
 import { DateTimePicker } from '../../components/DateTimePicker';
 
-interface CustomCountdown {
-  id: string;
-  title: string;
-  targetDate: string; // YYYY-MM-DD
-  category: 'Event' | 'Launch' | 'Personal' | 'Celebration';
-}
-
 export const CountdownsView: React.FC = () => {
-  const { birthdays, tripPlans, goals, specialDates } = useApp();
-
-  const [customList, setCustomList] = useState<CustomCountdown[]>(() => {
-    try {
-      const stored = localStorage.getItem('dayflow_custom_countdowns');
-      if (stored) return JSON.parse(stored);
-    } catch {}
-    return [
-      { id: 'cd-1', title: 'New Year Milestone', targetDate: `${new Date().getFullYear() + 1}-01-01`, category: 'Celebration' },
-    ];
-  });
+  const { birthdays, tripPlans, goals, settings, updateSettings } = useApp();
+  const customList = settings.customCountdowns ?? [
+    { id: 'cd-1', title: 'New Year Milestone', targetDate: `${new Date().getFullYear() + 1}-01-01`, category: 'Celebration' as const },
+  ];
 
   const [modalOpen, setModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [targetDate, setTargetDate] = useState(getTodayDateString());
   const [category, setCategory] = useState<CustomCountdown['category']>('Launch');
+  const [saveError, setSaveError] = useState('');
 
   const todayStr = getTodayDateString();
 
-  const saveCustom = (items: CustomCountdown[]) => {
-    setCustomList(items);
+  const saveCustom = async (items: CustomCountdown[]) => {
+    setSaveError('');
     try {
-      localStorage.setItem('dayflow_custom_countdowns', JSON.stringify(items));
-    } catch {}
+      await updateSettings({ customCountdowns: items });
+      return true;
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Unable to save countdown.');
+      return false;
+    }
   };
 
-  const handleAddCustom = (e: React.FormEvent) => {
+  const handleAddCustom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     const newItem: CustomCountdown = {
@@ -62,13 +54,14 @@ export const CountdownsView: React.FC = () => {
       targetDate,
       category,
     };
-    saveCustom([...customList, newItem]);
-    setTitle('');
-    setModalOpen(false);
+    if (await saveCustom([...customList, newItem])) {
+      setTitle('');
+      setModalOpen(false);
+    }
   };
 
-  const handleDeleteCustom = (id: string) => {
-    saveCustom(customList.filter((c) => c.id !== id));
+  const handleDeleteCustom = async (id: string) => {
+    await saveCustom(customList.filter((c) => c.id !== id));
   };
 
   // Compile all unified countdown items
@@ -152,6 +145,7 @@ export const CountdownsView: React.FC = () => {
 
   return (
     <div className="p-4 sm:p-8 max-w-6xl mx-auto space-y-6">
+      {saveError && <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{saveError}</p>}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

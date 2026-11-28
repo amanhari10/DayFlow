@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { DollarSign, Plus, ArrowDownRight, ArrowUpRight, Trash2, Calendar, CreditCard, PieChart } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ExpenseTransaction } from '../../types';
 import { formatReadableDate, getTodayDateString } from '../../utils/helpers';
 import { formatCurrency, getCurrencySymbol } from '../../utils/currency';
 import { DateTimePicker } from '../../components/DateTimePicker';
+import { subscribeToQuickAction } from '../../utils/shortcuts';
 
 export const FinanceView: React.FC = () => {
   const { expenses, addExpense, deleteExpense, settings } = useApp();
@@ -21,6 +22,18 @@ export const FinanceView: React.FC = () => {
   const [category, setCategory] = useState<ExpenseTransaction['category']>('Food');
   const [date, setDate] = useState(getTodayDateString());
   const [paymentMethod, setPaymentMethod] = useState('Credit Card');
+
+  const openAddModal = useCallback(() => {
+    setDescription('');
+    setAmount('');
+    setType('expense');
+    setCategory('Food');
+    setDate(getTodayDateString());
+    setPaymentMethod('Credit Card');
+    setIsModalOpen(true);
+  }, []);
+
+  useEffect(() => subscribeToQuickAction('finances', openAddModal), [openAddModal]);
 
   const { totalIncome, totalExpenses, netBalance } = useMemo(() => {
     let income = 0;
@@ -66,15 +79,7 @@ export const FinanceView: React.FC = () => {
 
         <div className="self-start sm:self-auto">
           <button
-            onClick={() => {
-              setDescription('');
-              setAmount('');
-              setType('expense');
-              setCategory('Food');
-              setDate(getTodayDateString());
-              setPaymentMethod('Credit Card');
-              setIsModalOpen(true);
-            }}
+            onClick={openAddModal}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-theme text-white text-xs font-semibold hover:bg-accent-hover transition-colors shadow-xs"
           >
             <Plus className="w-4 h-4" /> Add Transaction

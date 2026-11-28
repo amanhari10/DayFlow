@@ -3,10 +3,11 @@
 Read this first when the project folder is uploaded again. It records what the app is, what has been done, what is left, and how to continue.
 
 ## About the project
-- **DayFlow**: a local-first personal productivity and life-management dashboard.
+- **DayFlow**: a personal productivity and life-management dashboard.
 - Originally exported from Google AI Studio (uploaded as `111.zip`).
 - Stack: React 19, TypeScript, Vite 8, Tailwind CSS v4, lucide-react, motion.
-- All data is stored in the browser's **IndexedDB** (see `src/db/indexedDB.ts`). There is no backend.
+- Supabase Authentication handles accounts. Active profiles and app records are stored in Supabase Postgres with row-level security (see `supabase/migrations/20261120000000_dayflow_auth.sql`). The old IndexedDB database remains only as an explicit local-data import source; app data is not cached for offline use.
+- Supabase has not been configured or deployed for this working copy. See the Supabase setup instructions in `README.md`.
 - Owner runs it on **Windows 11** at **http://localhost:3000** for daily use.
 
 ## How it is run
@@ -16,14 +17,17 @@ Read this first when the project folder is uploaded again. It records what the a
 - **Daily use (built version):** `run-server.bat` builds if `dist` is missing, then runs `vite preview` on port 3000 (`--strictPort`).
 - **Auto-start on sign-in:** `install-autostart.bat` adds a shortcut to the Windows Startup folder that launches `start-hidden.vbs`, which runs `run-server.bat` hidden. `uninstall-autostart.bat` removes it.
 - **Live editing:** `npm run dev -- --host 127.0.0.1` (port 3000). Saved changes reload the browser automatically.
+- **Supabase configuration:** Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` plus `VITE_SUPABASE_ANON_KEY`. These are public client values; never expose a service-role key. Configure Supabase email-confirmation and recovery redirects for `http://localhost:3000`.
 - After code changes in built mode, delete the `dist` folder and restart so it rebuilds.
 - Checks: `npx tsc --noEmit` (type-check) and `npx vite build`.
-- **Always use `localhost:3000`.** IndexedDB data is tied to the origin, so a different host or port shows empty data.
+- **Local use:** `localhost:3000` must be allowed as a Supabase auth redirect. Legacy IndexedDB migration data is tied to its browser origin.
 
 ## Project layout
 - `src/App.tsx`: view switching and layout shell.
 - `src/context/AppContext.tsx`: shared state and logic (very large, ~67 KB).
 - `src/db/`: `indexedDB.ts` (storage layer) and `sampleData.ts` (default settings and demo data).
+- `src/auth/`: Supabase client, authentication state, and explicit migration of legacy browser data.
+- `supabase/`: database migration/RLS policies, SQL access-isolation tests, and account-deletion Edge Function.
 - `src/views/`: core pages (MyDay, Calendar, Tasks, Birthdays, Habits, Notes, Focus, Analytics, Settings).
 - `src/views/modules/`: life modules (Goals, BucketList, Timeline, SpecialDates, Student, Skills, Career, Knowledge, Finance, Savings, Wishlist, Subscriptions, Fitness, Wellness, Reading, Travel, Meals, Chores, Vault, Decisions).
 - `src/views/productivity/`: DailyBriefing, EisenhowerMatrix, TimeBlocking, Routines, Reviews, Countdowns.
@@ -58,7 +62,7 @@ Read this first when the project folder is uploaded again. It records what the a
    - Each section's individual modules can also be shown or hidden without deleting their data.
 7. **Added productivity and content tools**
    - Kanban task cards can be dragged between To Do, In Progress, and Completed; changes use the existing persisted task status.
-   - Header shortcuts display `⌘K` / `⌘⌥N` on Mac and `Ctrl+K` / `Ctrl+Alt+N` on Windows.
+   - Header shortcuts display `⌘K` / `⌥⇧N` on Mac and `Ctrl+K` / `Alt+Shift+N` on Windows.
    - Document Vault records can store and open image/PDF attachments locally in IndexedDB (10 MB per file, 20 MB per record).
    - Added 300 original money, productivity, and motivation quotes in `src/data/quotes.ts`; Daily Reflection and Daily Briefing select a random quote on view load and avoid repeating the last quote after refresh.
    - Notes and journal editors have toolbar actions for bold, italic, bullet/numbered lists, and Markdown tables, with formatted preview in both the inline editor and note modal.
@@ -77,7 +81,48 @@ Read this first when the project folder is uploaded again. It records what the a
    - Existing events can be deleted from the event edit dialog, with a confirmation prompt and visible error feedback if deletion fails.
 11. **Custom date/time pickers and task shortcut**
    - Replaced browser-native date/time popups with custom calendar and time selectors styled to match the app theme, for consistent controls across forms.
-   - Quick Add uses `Ctrl+Alt+N` on Windows and `⌘⌥N` on Mac to avoid browser new-window shortcuts.
+   - Quick Add uses `Alt+Shift+N` on Windows and `⌥⇧N` on Mac to avoid browser new-window shortcuts.
+12. **Task priority and completion ordering**
+   - Dashboard and task manager lists show unfinished tasks first, ordered urgent, high, medium, then low; completed tasks appear below unfinished tasks.
+   - The task manager defaults to priority sorting, and Kanban columns are also ordered by priority.
+13. **Browser tab icon**
+   - Added a DayFlow sparkle favicon at `public/dayflow.svg` and linked it from `index.html`.
+14. **Certification document attachments**
+   - Certification records can store and open image/PDF/text attachments locally, using the Vault's 10 MB per-file and 20 MB per-record limits.
+   - Selectable text in PDFs and TXT/MD files is parsed locally to suggest certificate name, issuer, and issue/expiry dates; scanned documents and images are attached without OCR.
+15. **Job pipeline drag-and-drop**
+   - Job applications can be dragged between pipeline stages; changes are persisted and failures are surfaced.
+16. **Meal calorie tracking and profile estimate**
+   - Meal Planner shows today's logged calories in a donut chart, with per-day intake, remaining calories, and red exceeded-calorie indicators.
+   - Users can set a custom daily calorie goal to override the local profile estimate, or return to the estimate from Fitness.
+   - Fitness settings save an optional local profile and estimate an adult daily target using the Mifflin–St Jeor formula, activity level, and weight goal.
+17. **Context-aware Quick Add and temporary upload hiding**
+   - `Alt+Shift+N` opens the active Timeline, Meals, Budget, Notes, Tasks & Projects, or Certificates creation form without navigating away; other views use the standard Quick Add modal. It is ignored while typing in editable fields.
+   - Certificate and Document Vault upload controls are temporarily hidden while their attachment handling and saved-file access remain in place.
+18. **Local DayFlow Assistant**
+   - Added an Assistant chat panel beside global search, available without leaving the active page.
+   - It can create tasks, meetings/events, meals, and expenses from text, with automatic module categorization and confirmation enabled by default. Users can turn off repeated confirmations in the panel.
+   - It answers supported questions about saved meals, today's schedule, due tasks, and spending. Voice entry uses browser speech recognition when available; support, permission, and speech-service handling depend on the browser.
+19. **Pinned sidebar views**
+   - Sidebar navigation items can be pinned into a persistent section at the top of the navigation and unpinned from either location.
+   - Pinned shortcuts respect the existing module and sidebar-section visibility settings.
+20. **Responsive installable PWA**
+   - Added a standalone PWA manifest, standard and maskable icons, Apple home-screen metadata, and a prompt for service-worker updates.
+   - The service worker precaches the static app shell only; it does not cache IndexedDB records or attachments. HTTPS is required outside localhost.
+   - The sidebar switches to a drawer below 1280px, and the header uses compact labels and touch-sized controls on narrow screens.
+   - Production preview was checked at 375x667, 768x1024, and 1280x800 with no horizontal overflow. Lighthouse 11.7.1's legacy PWA category scored 100; current Lighthouse releases have retired that category.
+   - Removed the manual sample-data load/purge controls from Settings; automatic sample seeding on a fresh install remains unchanged.
+   - Added focused tests for the service-worker prompt and the removed Settings controls.
+21. **Supabase accounts and per-user data**
+   - Added create-account, login, logout, email verification, password reset, and account-profile editing flows. Name and email are required; age, company/college, and gender are optional.
+   - DayFlow records and settings use Supabase Postgres; row-level security scopes reads and writes to `auth.uid()`. The service-role key is only used by the account-deletion Edge Function, never by the browser.
+   - Existing IndexedDB and localStorage records are offered for import only after sign-in and explicit user choice. Import is atomic and only allowed for an account with no existing records; local copies are retained.
+   - Migration accepts at most 5,000 records in one request. Large attachment-heavy payloads may exceed Supabase's request-size limit; failures preserve the local copy.
+   - The database migration, RLS isolation test, and account-deletion function source are included. Supabase setup and function deployment are documented in `README.md`.
+   - Supabase can access stored records; transport and at-rest encryption are provider-managed, not end-to-end. Browser auth tokens are stored by the Supabase client. Active app data is not available offline.
+22. **Retry-safe local-to-Supabase migration**
+   - Migration checks local record keys against the signed-in user's remote rows even if `migration_completed` is already true, imports missing records in batches, preserves existing remote rows, and verifies all local keys before setting completion.
+   - Empty local storage does not set migration completion; the UI identifies the current origin because browser storage is not shared between `localhost` and LAN IP addresses.
 
 ## Current dashboard widget IDs
 `todayTasks`, `dailyProgress`, `dailyQuote`, `upcomingEvents`, `upcomingBirthdays`, `habitOverview`, `goalProgress`, `budgetOverview`, `fitnessSummary`, `dailyChecklist`, `upcomingTrips`, `focusTimer`, `overdueTasks` (banner above the grid), `quickNotes`, `quickLinks`.
@@ -86,14 +131,26 @@ To add a new widget: add it to `DEFAULT_WIDGETS` and to the defaults in `sampleD
 
 ## Left to do / open items
 - Kanban dragging, Settings section visibility, currency display, quote refresh, and Markdown preview have been browser-checked.
-- Manually test image/PDF upload and reopening in the Document Vault; the upload flow has not been manually browser-tested.
+- Re-test Document Vault and certificate uploads after their temporarily hidden controls are restored; scanned-image OCR is not implemented.
 - Mac shortcut labels have not been visually checked on a Mac; Windows labels were checked in the Windows environment.
+- PWA install/update behavior still needs physical-device checks, especially Add to Home Screen and storage/update behavior in iOS Safari.
+- Apply `supabase/migrations/20261124000000_retry_safe_dayflow_migration.sql` to the connected project, then verify migration from each browser origin that may contain legacy data. The local browser test suite does not contact a live Supabase project.
+- Deploy the `delete-account` Edge Function and set its `APP_ORIGIN` secret before the Delete Account action can work. The function also requires Supabase's server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; never place the service-role key in the browser environment.
+- Run `supabase test db` against a configured local Supabase test environment to execute the RLS test. No live Supabase project was available for end-to-end or database-test execution.
+- Legacy browser data is not deleted by migration, account deletion, or the account data reset control. The account reset removes remote DayFlow records only.
 - **Reading module** (sidebar page) is still present. Only the dashboard "Currently Reading" widget was removed. Remove the page if the owner wants.
+- Assistant intents and answers are intentionally limited to the supported local commands and daily-data queries; broader natural-language coverage and more modules remain future work.
 - Optional: build real versions of the three removed placeholder widgets (Mini Calendar, Study Progress, Weekly Activity).
 - The new Settings visibility controls hide pages from the sidebar but retain their code and data. Permanently removing modules would be a separate change.
 - Unused or unneeded leftovers: `GEMINI_API_KEY` and `.env.example` (no code reads the key), `@google/genai`, `express`, `dotenv` dependencies, and `metadata.json` from AI Studio. Safe to clean up if wanted.
-- Not done: a data export/import backup (check Settings for an existing one first), since all data lives only in the browser.
-- Build prints a bundle-size warning (~760 KB JS); harmless for local use.
+- JSON and CSV backup/restore controls exist in Settings and now use authenticated Supabase records. Test large attachment backups and restore behavior against a configured project.
+- Build prints a bundle-size warning (~828 KB JS); harmless for local use.
+- TypeScript check, focused tests, and production build pass; production build reports the existing main-chunk size warning.
+
+## Future update ideas
+- Configure and validate a Supabase project and hosting origin after the owner reviews the database/privacy setup.
+- Restore document uploads in Certificates and Document Vault when ready.
+- Expand the local assistant to more DayFlow modules and consider optional AI-backed answers only after privacy, hosting, and operating costs are decided.
 
 ## Working rules for next time
 - Read this file, then check the code before changing it.

@@ -94,6 +94,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   ],
   quickLinks: [],
   showQuickLinksInSidebar: true,
+  pinnedViews: [],
+  assistantConfirmBeforeCreate: true,
   enabledModules: {
     goals: true,
     bucketList: true,

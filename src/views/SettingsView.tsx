@@ -18,7 +18,6 @@ import {
   Volume2,
   FileSpreadsheet,
   AlertTriangle,
-  Sparkles,
   Check,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -26,6 +25,7 @@ import { ThemeMode, AccentColor, Priority, CalendarViewType, UserSettings } from
 import { exportTasksToCSV, exportEventsToCSV, exportBirthdaysToCSV, downloadBlob } from '../utils/helpers';
 import { CURRENCY_OPTIONS } from '../utils/currency';
 import { QuickLinksPanel } from '../components/QuickLinksPanel';
+import { AccountSettingsPanel } from '../components/AccountSettingsPanel';
 
 type SidebarSectionKey = keyof UserSettings['sidebarSections'];
 
@@ -113,8 +113,6 @@ export const SettingsView: React.FC = () => {
     tasks,
     events,
     birthdays,
-    loadSampleData,
-    purgeDemoData,
     resetAllData,
     exportBackup,
     importBackup,
@@ -186,26 +184,16 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  // Demo Data Handlers
-  const handleLoadDemo = async () => {
-    await loadSampleData();
-    setActionMessage('Sample demo records loaded.');
-    setTimeout(() => setActionMessage(null), 3000);
-  };
-
-  const handlePurgeDemo = async () => {
-    const result = await purgeDemoData();
-    setActionMessage(
-      `Removed ${result.tasks} tasks, ${result.events} events, ${result.birthdays} birthdays, and ${result.habits} habits.`
-    );
-    setTimeout(() => setActionMessage(null), 4000);
-  };
-
   const handleFactoryReset = async () => {
-    await resetAllData();
-    setIsResetConfirmOpen(false);
-    setActionMessage('All local data completely cleared.');
-    setTimeout(() => setActionMessage(null), 4000);
+    try {
+      await resetAllData();
+      setIsResetConfirmOpen(false);
+      setActionMessage('All DayFlow records in your account were deleted.');
+      setTimeout(() => setActionMessage(null), 4000);
+    } catch (err) {
+      console.error(err);
+      setActionMessage(err instanceof Error ? `Unable to clear account data: ${err.message}` : 'Unable to clear account data.');
+    }
   };
 
   const accentOptions: { name: AccentColor; label: string; colorClass: string }[] = [
@@ -224,7 +212,7 @@ export const SettingsView: React.FC = () => {
           <SettingsIcon className="w-7 h-7 text-accent-theme" /> Settings & Data Management
         </h2>
         <p className="text-xs sm:text-sm text-secondary-theme mt-1">
-          Customize themes, accent colors, preferences, JSON backups, and local storage.
+          Customize themes, account details, preferences, and your cloud-stored DayFlow data.
         </p>
       </div>
 
@@ -344,6 +332,8 @@ export const SettingsView: React.FC = () => {
           </button>
         </div>
       </form>
+
+      <AccountSettingsPanel />
 
       {/* SECTION 3: BUDGET CURRENCY */}
       <div className="bg-card-theme rounded-2xl border border-theme shadow-xs p-6 space-y-4">
@@ -524,7 +514,7 @@ export const SettingsView: React.FC = () => {
               <Database className="w-4 h-4 text-accent-theme" /> Data Backup & Portability
             </h3>
             <p className="text-xs text-secondary-theme">
-              Export and restore all application state locally via JSON, or download individual CSVs.
+              Export or restore your account data via JSON, or download individual CSVs.
             </p>
           </div>
         </div>
@@ -606,41 +596,14 @@ export const SettingsView: React.FC = () => {
         </div>
       </div>
 
-      {/* SECTION 7: DEMO DATA MANAGEMENT */}
-      <div className="bg-card-theme rounded-2xl border border-theme shadow-xs p-6 space-y-4">
-        <div className="pb-3 border-b border-theme">
-          <h3 className="font-bold text-base text-primary-theme flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-500" /> Sample Demo Data Controls
-          </h3>
-          <p className="text-xs text-secondary-theme">
-            You can load realistic sample tasks, events, birthdays, and habits for testing, or clean them up anytime with one click.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-center gap-3">
-          <button
-            onClick={handleLoadDemo}
-            className="w-full sm:w-auto px-4 py-2 rounded-xl bg-secondary-theme border border-theme text-xs font-semibold hover:bg-card-hover transition-colors"
-          >
-            Load Sample Demo Records
-          </button>
-          <button
-            onClick={handlePurgeDemo}
-            className="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs font-semibold hover:bg-amber-500/20 transition-colors"
-          >
-            Purge Only Demo Records
-          </button>
-        </div>
-      </div>
-
-      {/* SECTION 8: DANGER ZONE */}
+      {/* SECTION 7: DANGER ZONE */}
       <div className="bg-rose-500/5 rounded-2xl border border-rose-500/20 p-6 space-y-4">
         <div className="pb-2 border-b border-rose-500/20">
           <h3 className="font-bold text-base text-rose-500 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" /> Danger Zone
           </h3>
           <p className="text-xs text-secondary-theme">
-            Permanently erase all locally stored data from your browser.
+            Permanently erase all DayFlow records in your Supabase account. Legacy IndexedDB and localStorage data on this device is not removed.
           </p>
         </div>
 
@@ -654,7 +617,7 @@ export const SettingsView: React.FC = () => {
         ) : (
           <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-3">
             <p className="text-xs font-bold text-rose-500">
-              ⚠️ Are you sure? This will delete all tasks, events, birthdays, habits, and notes from IndexedDB. This action cannot be undone.
+              Are you sure? This permanently deletes all DayFlow records in your account but leaves legacy local browser data untouched. This action cannot be undone.
             </p>
             <div className="flex gap-2">
               <button

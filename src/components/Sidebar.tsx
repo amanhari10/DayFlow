@@ -45,6 +45,7 @@ import {
   MapPin,
   ShieldCheck,
   Link2,
+  Pin,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ActiveView, SidebarSectionVisibility } from '../types';
@@ -79,6 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     isTimerRunning,
     timeLeft,
     settings,
+    updateSettings,
     setThemeMode,
   } = useApp();
 
@@ -189,6 +191,87 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     },
   ], [todayTasksCount, overdueCount, upcomingBirthdaysCount]);
 
+  const getVisibleItems = (section: NavSection) => {
+    if (section.visibilityKey && settings.sidebarSections[section.visibilityKey] === false) {
+      return [];
+    }
+
+    return section.items.filter((item) => !item.moduleKey || settings.enabledModules[item.moduleKey] !== false);
+  };
+
+  const itemsById = new Map(navSections.flatMap(getVisibleItems).map((item) => [item.id, item]));
+  const pinnedItems = (settings.pinnedViews ?? []).flatMap((id) => {
+    const item = itemsById.get(id);
+    return item ? [item] : [];
+  });
+
+  const togglePinnedView = (id: ActiveView) => {
+    const pinnedViews = settings.pinnedViews ?? [];
+    void updateSettings({
+      pinnedViews: pinnedViews.includes(id)
+        ? pinnedViews.filter((viewId) => viewId !== id)
+        : [...pinnedViews, id],
+    });
+  };
+
+  const renderNavItem = (item: NavSection['items'][number]) => {
+    const Icon = item.icon;
+    const isActive = activeView === item.id;
+    const isFocusActive = item.id === 'focus' && isTimerRunning;
+    const isPinned = (settings.pinnedViews ?? []).includes(item.id);
+
+    return (
+      <div key={item.id} className="group relative">
+        <button
+          onClick={() => handleNavClick(item.id)}
+          className={`relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 pr-11 text-xs font-medium transition-colors sm:text-sm ${
+            isActive
+              ? 'bg-accent-light-theme text-accent-theme font-semibold'
+              : 'text-secondary-theme hover:bg-card-hover hover:text-primary-theme'
+          } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
+          title={sidebarCollapsed ? item.label : undefined}
+        >
+          <div className="relative">
+            <Icon className={`w-4 h-4 sm:w-4.5 sm:h-4.5 shrink-0 ${isActive ? 'text-accent-theme' : ''}`} />
+            {isFocusActive && (
+              <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
+            )}
+          </div>
+
+          {!sidebarCollapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
+
+          {!sidebarCollapsed && item.badge && item.badge > 0 && (
+            <span
+              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
+                item.badgeColor || 'bg-secondary-theme text-secondary-theme'
+              }`}
+            >
+              {item.badge}
+            </span>
+          )}
+
+          {sidebarCollapsed && item.badge && item.badge > 0 && (
+            <span className="absolute top-1 right-2 w-1.5 h-1.5 rounded-full bg-rose-500" />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => togglePinnedView(item.id)}
+          aria-label={`${isPinned ? 'Unpin' : 'Pin'} ${item.label}`}
+          aria-pressed={isPinned}
+          title={`${isPinned ? 'Unpin' : 'Pin'} ${item.label}`}
+          className={`absolute right-0 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md transition-colors hover:bg-card-hover xl:h-8 xl:w-8 ${
+            isPinned
+              ? 'text-accent-theme'
+              : 'text-muted-theme opacity-100 xl:opacity-0 xl:group-hover:opacity-100 xl:group-focus-within:opacity-100'
+          }`}
+        >
+          <Pin className="h-3.5 w-3.5" fill={isPinned ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+    );
+  };
+
   const handleNavClick = (id: ActiveView) => {
     setActiveView(id);
     if (mobileOpen) setMobileOpen(false);
@@ -215,16 +298,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       {/* Mobile Backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 md:hidden backdrop-blur-xs"
+          className="fixed inset-0 z-40 bg-black/50 xl:hidden backdrop-blur-xs"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed md:sticky top-0 left-0 z-40 h-screen bg-sidebar border-r border-theme flex flex-col justify-between transition-all duration-200 select-none ${
-          mobileOpen ? 'translate-x-0 w-72' : '-translate-x-full md:translate-x-0'
-        } ${sidebarCollapsed ? 'md:w-20' : 'md:w-72'}`}
+        className={`fixed xl:sticky top-0 left-0 z-40 h-screen bg-sidebar border-r border-theme flex flex-col justify-between transition-all duration-200 select-none ${
+          mobileOpen ? 'translate-x-0 w-72' : '-translate-x-full xl:translate-x-0'
+        } ${sidebarCollapsed ? 'xl:w-20' : 'xl:w-72'}`}
       >
         {/* Brand / Logo */}
         <div className="p-4 border-b border-theme flex items-center justify-between">
@@ -250,7 +333,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
           {/* Desktop collapse toggle */}
           <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="hidden md:flex p-1.5 rounded-lg text-secondary-theme hover:bg-card-hover transition-colors"
+            className="hidden xl:flex p-1.5 rounded-lg text-secondary-theme hover:bg-card-hover transition-colors"
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -259,18 +342,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
 
         {/* Navigation Sections */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-4">
+          {pinnedItems.length > 0 && (
+            <section className="space-y-1">
+              {!sidebarCollapsed && (
+                <h2 className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-secondary-theme/70">
+                  Pinned
+                </h2>
+              )}
+              <div className="space-y-0.5">
+                {pinnedItems.map(renderNavItem)}
+              </div>
+            </section>
+          )}
           {navSections.map((section) => {
             if (section.visibilityKey && settings.sidebarSections[section.visibilityKey] === false) {
               return null;
             }
 
-            // Filter out items disabled in user settings
-            const visibleItems = section.items.filter((item) => {
-              if (item.moduleKey && settings.enabledModules[item.moduleKey] === false) {
-                return false;
-              }
-              return true;
-            });
+            const visibleItems = getVisibleItems(section);
 
             if (visibleItems.length === 0) return null;
             const isSectionCollapsed = collapsedSections[section.title] && !sidebarCollapsed;
@@ -293,51 +382,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
                 {/* Section Items */}
                 {(!isSectionCollapsed || sidebarCollapsed) && (
                   <div className="space-y-0.5">
-                    {visibleItems.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = activeView === item.id;
-                      const isFocusActive = item.id === 'focus' && isTimerRunning;
-
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => handleNavClick(item.id)}
-                          className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs sm:text-sm transition-colors relative group ${
-                            isActive
-                              ? 'bg-accent-light-theme text-accent-theme font-semibold'
-                              : 'text-secondary-theme hover:bg-card-hover hover:text-primary-theme'
-                          } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
-                          title={sidebarCollapsed ? item.label : undefined}
-                        >
-                          <div className="relative">
-                            <Icon className={`w-4 h-4 sm:w-4.5 sm:h-4.5 shrink-0 ${isActive ? 'text-accent-theme' : ''}`} />
-                            {isFocusActive && (
-                              <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
-                            )}
-                          </div>
-
-                          {!sidebarCollapsed && (
-                            <span className="truncate flex-1 text-left">{item.label}</span>
-                          )}
-
-                          {/* Badge */}
-                          {!sidebarCollapsed && item.badge && item.badge > 0 && (
-                            <span
-                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
-                                item.badgeColor || 'bg-secondary-theme text-secondary-theme'
-                              }`}
-                            >
-                              {item.badge}
-                            </span>
-                          )}
-
-                          {/* Collapsed dot alert */}
-                          {sidebarCollapsed && item.badge && item.badge > 0 && (
-                            <span className="absolute top-1 right-2 w-1.5 h-1.5 rounded-full bg-rose-500" />
-                          )}
-                        </button>
-                      );
-                    })}
+                    {visibleItems.map(renderNavItem)}
                   </div>
                 )}
               </div>
@@ -357,7 +402,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
                   target="_blank"
                   rel="noopener noreferrer"
                   title={sidebarCollapsed ? link.label : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme ${
+                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme ${
                     sidebarCollapsed ? 'justify-center px-0' : ''
                   }`}
                 >

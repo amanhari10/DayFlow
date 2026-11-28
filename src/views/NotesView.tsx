@@ -22,6 +22,7 @@ import { Note, NoteCategory } from '../types';
 import { formatReadableDate } from '../utils/helpers';
 import { NoteModal } from '../components/modals/NoteModal';
 import { MarkdownEditor } from '../components/MarkdownEditor';
+import { subscribeToQuickAction } from '../utils/shortcuts';
 
 const CATEGORIES: { label: string; value: NoteCategory }[] = [
   { label: 'All Notes', value: 'all' as any },
@@ -45,6 +46,14 @@ export const NotesView: React.FC = () => {
   const [activeTitle, setActiveTitle] = useState('');
   const [activeCategoryState, setActiveCategoryState] = useState<NoteCategory>('general');
   const [autoSaveStatus, setAutoSaveStatus] = useState<'saved' | 'saving'>('saved');
+
+  useEffect(
+    () => subscribeToQuickAction('notes', () => {
+      setEditingNote(null);
+      setIsAddModalOpen(true);
+    }),
+    [setEditingNote]
+  );
 
   // Filter notes
   const filteredNotes = useMemo(() => {
