@@ -43,6 +43,8 @@ import {
   JobStatus,
 } from '../types';
 import { db, STORES, StoreName } from '../db/indexedDB';
+import type { Json } from '../auth/database.types';
+import { supabaseClient } from '../auth/supabase';
 import { DEFAULT_SETTINGS, generateSampleData } from '../db/sampleData';
 import {
   getTodayDateString,
@@ -53,6 +55,12 @@ import {
 import { soundService } from '../utils/audio';
 import { dispatchQuickAction, QuickActionTarget } from '../utils/shortcuts';
 import { useAuth } from '../auth/AuthContext';
+import {
+  applyRealtimeChange,
+  isStaleRealtimeVersion,
+  parseRealtimeTimestamp,
+  uniqueRecords,
+} from './realtimeSync';
 
 const QUICK_ACTION_TARGETS: Partial<Record<ActiveView, QuickActionTarget>> = {
   timeline: 'timeline',
@@ -62,6 +70,45 @@ const QUICK_ACTION_TARGETS: Partial<Record<ActiveView, QuickActionTarget>> = {
   tasks: 'tasks',
   skills: 'skills',
 };
+
+type RealtimeRecord = {
+  owner_id: string;
+  store_name: string;
+  record_id: string;
+  data: Json;
+  updated_at: string;
+};
+
+type RealtimePayload = {
+  eventType: string;
+  new: Record<string, unknown>;
+  old: Record<string, unknown>;
+  commit_timestamp?: string;
+};
+
+type RealtimeCollectionAdapter = {
+  apply: (recordId: string, record: Json | null) => void;
+  replace: (records: Json[]) => void;
+};
+
+function createRealtimeCollectionAdapter<T extends { id: string }>(
+  setRecords: React.Dispatch<React.SetStateAction<T[]>>
+): RealtimeCollectionAdapter {
+  return {
+    apply: (recordId, record) => {
+      setRecords((previous) =>
+        applyRealtimeChange(previous, recordId, record as unknown as T | null)
+      );
+    },
+    replace: (records) => setRecords(uniqueRecords(records as unknown as T[])),
+  };
+}
+
+function getRealtimeRecordId(storeName: StoreName, data: Json): string | null {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
+  const recordId = storeName === STORES.SETTINGS ? data.key : data.id;
+  return typeof recordId === 'string' ? recordId : null;
+}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement
@@ -284,7 +331,7 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const accountNameRef = useRef(profile?.full_name);
   // Base State
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -298,6 +345,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const settingsRef = useRef(settings);
   const settingsWriteQueueRef = useRef(Promise.resolve());
+  const realtimeVersionsRef = useRef(new Map<string, number>());
 
   // Expansion State
   const [goals, setGoals] = useState<LifeGoal[]>([]);
@@ -654,6 +702,223 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isMounted = false;
     };
   }, []);
+
+  // Keep this session's in-memory records aligned with its Supabase account.
+  useEffect(() => {
+    const client = supabaseClient;
+    const userId = user?.id;
+    if (!client || !userId || isLoading) return;
+
+    let active = true;
+    let refreshing = false;
+    const pendingPayloads: RealtimePayload[] = [];
+    realtimeVersionsRef.current.clear();
+
+    const adapters: Partial<Record<StoreName, RealtimeCollectionAdapter>> = {
+      [STORES.TASKS]: createRealtimeCollectionAdapter(setTasks),
+      [STORES.EVENTS]: createRealtimeCollectionAdapter(setEvents),
+      [STORES.BIRTHDAYS]: createRealtimeCollectionAdapter(setBirthdays),
+      [STORES.HABITS]: createRealtimeCollectionAdapter(setHabits),
+      [STORES.HABIT_CHECKINS]: createRealtimeCollectionAdapter(setHabitCheckins),
+      [STORES.NOTES]: createRealtimeCollectionAdapter(setNotes),
+      [STORES.FOCUS_SESSIONS]: createRealtimeCollectionAdapter(setFocusSessions),
+      [STORES.NOTIFICATIONS]: createRealtimeCollectionAdapter(setNotifications),
+      [STORES.GOALS]: createRealtimeCollectionAdapter(setGoals),
+      [STORES.BUCKET_LIST]: createRealtimeCollectionAdapter(setBucketList),
+      [STORES.TIMELINE_MEMORIES]: createRealtimeCollectionAdapter(setTimelineMemories),
+      [STORES.SPECIAL_DATES]: createRealtimeCollectionAdapter(setSpecialDates),
+      [STORES.STUDENT_COURSES]: createRealtimeCollectionAdapter(setStudentCourses),
+      [STORES.SKILLS_CERTS]: createRealtimeCollectionAdapter(setSkillsCerts),
+      [STORES.JOB_APPLICATIONS]: createRealtimeCollectionAdapter(setJobApplications),
+      [STORES.KNOWLEDGE_ITEMS]: createRealtimeCollectionAdapter(setKnowledgeItems),
+      [STORES.EXPENSES]: createRealtimeCollectionAdapter(setExpenses),
+      [STORES.SAVINGS_GOALS]: createRealtimeCollectionAdapter(setSavingsGoals),
+      [STORES.WISHLIST]: createRealtimeCollectionAdapter(setWishlist),
+      [STORES.SUBSCRIPTIONS]: createRealtimeCollectionAdapter(setSubscriptions),
+      [STORES.WORKOUTS]: createRealtimeCollectionAdapter(setWorkouts),
+      [STORES.WELLNESS_LOGS]: createRealtimeCollectionAdapter(setWellnessLogs),
+      [STORES.READING_BOOKS]: createRealtimeCollectionAdapter(setReadingBooks),
+      [STORES.TRIP_PLANS]: createRealtimeCollectionAdapter(setTripPlans),
+      [STORES.MEAL_PLANS]: createRealtimeCollectionAdapter(setMealPlans),
+      [STORES.HOUSEHOLD_CHORES]: createRealtimeCollectionAdapter(setHouseholdChores),
+      [STORES.VAULT_DOCUMENTS]: createRealtimeCollectionAdapter(setVaultDocuments),
+      [STORES.DECISION_ITEMS]: createRealtimeCollectionAdapter(setDecisionItems),
+      [STORES.REVIEW_RECORDS]: createRealtimeCollectionAdapter(setReviewRecords),
+    };
+
+    const setSettingsFromRecord = (record: Json | null) => {
+      const value =
+        record && typeof record === 'object' && !Array.isArray(record)
+          ? record.value
+          : null;
+      const settingsValue =
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? value
+          : {};
+      const loadedSettings: UserSettings = {
+        ...DEFAULT_SETTINGS,
+        ...settingsValue,
+        ...(!record && accountNameRef.current ? { name: accountNameRef.current } : {}),
+      };
+      settingsRef.current = loadedSettings;
+      setSettings(loadedSettings);
+    };
+
+    const recordVersionKey = (storeName: StoreName, recordId: string) =>
+      JSON.stringify([userId, storeName, recordId]);
+
+    const applyPayload = (payload: RealtimePayload) => {
+      const isDelete = payload.eventType === 'DELETE';
+      const row = isDelete ? payload.old : payload.new;
+      if (row.owner_id !== userId) return;
+
+      const storeName = row.store_name;
+      if (
+        typeof storeName !== 'string'
+        || !(Object.values(STORES) as string[]).includes(storeName)
+        || typeof row.record_id !== 'string'
+      ) {
+        return;
+      }
+
+      const typedStoreName = storeName as StoreName;
+      const recordId = row.record_id;
+      const timestamp =
+        typeof payload.commit_timestamp === 'string'
+          ? parseRealtimeTimestamp(payload.commit_timestamp)
+          : typeof row.updated_at === 'string'
+            ? parseRealtimeTimestamp(row.updated_at)
+            : Number.NaN;
+      const versionKey = recordVersionKey(typedStoreName, recordId);
+      const previousVersion = realtimeVersionsRef.current.get(versionKey);
+      if (isStaleRealtimeVersion(timestamp, previousVersion)) return;
+      if (Number.isFinite(timestamp)) realtimeVersionsRef.current.set(versionKey, timestamp);
+
+      if (typedStoreName === STORES.SETTINGS) {
+        if (recordId !== 'user_settings') return;
+        if (isDelete) {
+          setSettingsFromRecord(null);
+          return;
+        }
+        const data = row.data as Json;
+        if (getRealtimeRecordId(typedStoreName, data) === recordId) {
+          setSettingsFromRecord(data);
+        }
+        return;
+      }
+
+      const adapter = adapters[typedStoreName];
+      if (!adapter) return;
+      if (isDelete) {
+        adapter.apply(recordId, null);
+        return;
+      }
+
+      const data = row.data as Json;
+      if (getRealtimeRecordId(typedStoreName, data) === recordId) {
+        adapter.apply(recordId, data);
+      }
+    };
+
+    const refreshSnapshot = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const { data, error } = await client
+          .from('dayflow_records')
+          .select('owner_id, store_name, record_id, data, updated_at')
+          .eq('owner_id', userId);
+        if (error) throw error;
+        if (!active) return;
+
+        const rows = (data ?? []) as RealtimeRecord[];
+        const recordsByStore = new Map<StoreName, Json[]>();
+        let settingsRecord: Json | null = null;
+        realtimeVersionsRef.current.clear();
+
+        for (const row of rows) {
+          if (row.owner_id !== userId) continue;
+          if (!(Object.values(STORES) as string[]).includes(row.store_name)) continue;
+
+          const storeName = row.store_name as StoreName;
+          if (getRealtimeRecordId(storeName, row.data) !== row.record_id) continue;
+
+          const version = parseRealtimeTimestamp(row.updated_at);
+          if (Number.isFinite(version)) {
+            realtimeVersionsRef.current.set(recordVersionKey(storeName, row.record_id), version);
+          }
+
+          if (storeName === STORES.SETTINGS) {
+            if (row.record_id === 'user_settings') settingsRecord = row.data;
+            continue;
+          }
+
+          const storeRecords = recordsByStore.get(storeName) ?? [];
+          storeRecords.push(row.data);
+          recordsByStore.set(storeName, storeRecords);
+        }
+
+        for (const storeName of Object.values(STORES) as StoreName[]) {
+          if (storeName === STORES.SETTINGS) continue;
+          adapters[storeName]?.replace(recordsByStore.get(storeName) ?? []);
+        }
+        setSettingsFromRecord(settingsRecord);
+        setStorageError((current) => current?.startsWith('Live sync:') ? null : current);
+      } catch (error) {
+        console.error('Unable to refresh DayFlow Realtime snapshot:', error);
+        if (active) {
+          setStorageError(
+            'Live sync: Unable to refresh account records. Changes may not appear on other devices until the connection recovers.'
+          );
+        }
+      } finally {
+        refreshing = false;
+        if (active) {
+          const queued = pendingPayloads.splice(0);
+          queued.forEach(applyPayload);
+        }
+      }
+    };
+
+    const channel = client
+      .channel(`dayflow_records:${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'dayflow_records',
+          filter: `owner_id=eq.${userId}`,
+        },
+        (payload) => {
+          const realtimePayload: RealtimePayload = {
+            eventType: payload.eventType,
+            new: payload.new,
+            old: payload.old,
+            commit_timestamp: payload.commit_timestamp,
+          };
+          if (refreshing) pendingPayloads.push(realtimePayload);
+          else applyPayload(realtimePayload);
+        }
+      )
+      .subscribe((status, error) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          void refreshSnapshot();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          console.error('DayFlow Realtime subscription error:', error ?? status);
+          setStorageError(
+            `Live sync: ${error?.message ?? 'The connection was interrupted.'} Changes may not appear on other devices until it recovers.`
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+      pendingPayloads.length = 0;
+      void channel.unsubscribe();
+    };
+  }, [isLoading, user?.id]);
 
   // Persist due reminders so the notification panel has a useful history as well as live alerts.
   useEffect(() => {

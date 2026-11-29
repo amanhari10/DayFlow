@@ -123,6 +123,10 @@ Read this first when the project folder is uploaded again. It records what the a
 22. **Retry-safe local-to-Supabase migration**
    - Migration checks local record keys against the signed-in user's remote rows even if `migration_completed` is already true, imports missing records in batches, preserves existing remote rows, and verifies all local keys before setting completion.
    - Empty local storage does not set migration completion; the UI identifies the current origin because browser storage is not shared between `localhost` and LAN IP addresses.
+23. **Supabase Realtime record synchronization**
+   - Open DayFlow sessions subscribe to the signed-in user's `dayflow_records` changes and apply inserts, updates, and deletes to in-memory state.
+   - Subscription acknowledgements refresh the current remote snapshot to recover from disconnects; IndexedDB remains the explicit legacy-import source.
+   - Apply `supabase/migrations/20261129000000_dayflow_realtime.sql` to enable the table in the `supabase_realtime` publication and maintain record update timestamps.
 
 ## Current dashboard widget IDs
 `todayTasks`, `dailyProgress`, `dailyQuote`, `upcomingEvents`, `upcomingBirthdays`, `habitOverview`, `goalProgress`, `budgetOverview`, `fitnessSummary`, `dailyChecklist`, `upcomingTrips`, `focusTimer`, `overdueTasks` (banner above the grid), `quickNotes`, `quickLinks`.
@@ -135,6 +139,7 @@ To add a new widget: add it to `DEFAULT_WIDGETS` and to the defaults in `sampleD
 - Mac shortcut labels have not been visually checked on a Mac; Windows labels were checked in the Windows environment.
 - PWA install/update behavior still needs physical-device checks, especially Add to Home Screen and storage/update behavior in iOS Safari.
 - Apply `supabase/migrations/20261124000000_retry_safe_dayflow_migration.sql` to the connected project, then verify migration from each browser origin that may contain legacy data. The local browser test suite does not contact a live Supabase project.
+- Apply `supabase/migrations/20261129000000_dayflow_realtime.sql` to the connected project and verify multi-device synchronization against that live Supabase project. Local tests do not connect to Supabase.
 - Deploy the `delete-account` Edge Function and set its `APP_ORIGIN` secret before the Delete Account action can work. The function also requires Supabase's server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; never place the service-role key in the browser environment.
 - Run `supabase test db` against a configured local Supabase test environment to execute the RLS test. No live Supabase project was available for end-to-end or database-test execution.
 - Legacy browser data is not deleted by migration, account deletion, or the account data reset control. The account reset removes remote DayFlow records only.
