@@ -25,7 +25,11 @@ const streak: StreakSnapshot = {
 
 describe('StreakPopover', () => {
   it('opens the current streak details and displays the weekly progress without a dropdown icon', () => {
-    render(<StreakPopover streak={streak} loading={false} error={null} />);
+    render(
+      <header style={{ backdropFilter: 'blur(8px)', filter: 'blur(0)', transform: 'translateZ(0)', contain: 'paint' }}>
+        <StreakPopover streak={streak} loading={false} error={null} />
+      </header>
+    );
 
     const trigger = screen.getByRole('button', { name: /streak: 7 days/i });
     expect(trigger.querySelectorAll('svg')).toHaveLength(1);
@@ -33,7 +37,9 @@ describe('StreakPopover', () => {
     expect(trigger.querySelector('.streak-star--celebration-milestone')).toBeNull();
     fireEvent.click(trigger);
 
-    expect(screen.getByRole('dialog', { name: 'Your streak' })).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'Your streak' });
+    expect(dialog).toBeTruthy();
+    expect(dialog.parentElement).toBe(document.body);
     expect(screen.getByText('7 days')).toBeTruthy();
     expect(screen.getByText('Current Streak')).toBeTruthy();
     expect(screen.getByText('3 / 5')).toBeTruthy();
@@ -200,13 +206,15 @@ describe('StreakPopover', () => {
     const dialog = screen.getByRole('dialog', { name: 'Your streak' });
     expect(dialog.className).toContain('streak-popover-mobile');
     expect(dialog.style.position).toBe('fixed');
-    expect(dialog.style.left).toContain('safe-area-inset-left');
-    expect(dialog.style.right).toContain('safe-area-inset-right');
-    expect(dialog.style.bottom).toContain('safe-area-inset-bottom');
-    expect(dialog.style.maxHeight).toContain(`${height * 0.84}px`);
-    expect(dialog.style.maxHeight).toContain(`${height}px`);
+    expect(dialog.style.top).toBe('auto');
+    expect(dialog.style.left).toBe('8px');
+    expect(dialog.style.right).toBe('8px');
+    expect(dialog.style.bottom).toBe('calc(8px + env(safe-area-inset-bottom))');
+    expect(dialog.style.maxHeight).toContain('80dvh');
     expect(dialog.className).toContain('streak-popover-enter');
     expect(dialog.className).toContain('overflow-x-hidden');
+    expect(dialog.className).toContain('z-[60]');
+    expect(dialog.parentElement).toBe(document.body);
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
   });
@@ -228,14 +236,14 @@ describe('StreakPopover', () => {
     render(<StreakPopover streak={streak} loading={false} error={null} />);
     fireEvent.click(screen.getByRole('button', { name: /streak: 7 days/i }));
     const dialog = screen.getByRole('dialog', { name: 'Your streak' });
-    expect(dialog.style.bottom).toContain('200px');
-    expect(dialog.style.maxHeight).toContain('504px');
+    expect(dialog.style.bottom).toBe('calc(8px + env(safe-area-inset-bottom))');
+    expect(dialog.style.maxHeight).toContain('80dvh');
 
     Object.defineProperty(viewport, 'height', { configurable: true, writable: true, value: 360 });
     Object.defineProperty(viewport, 'offsetTop', { configurable: true, writable: true, value: 40 });
     act(() => viewport.dispatchEvent(new Event('resize')));
-    expect(dialog.style.bottom).toContain('400px');
-    expect(dialog.style.maxHeight).toContain('302.4px');
+    expect(dialog.style.bottom).toBe('calc(8px + env(safe-area-inset-bottom))');
+    expect(dialog.style.maxHeight).toContain('80dvh');
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });

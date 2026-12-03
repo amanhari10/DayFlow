@@ -398,13 +398,19 @@
 }
 
 .streak-popover-mobile {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
   border-radius: 1.25rem;
   transform-origin: bottom center;
-  max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 24px);
+  max-width: none;
   overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
+}
+
+@supports not (height: 100dvh) {
+  .streak-popover-mobile {
+    max-height: 80vh !important;
+  }
 }
 
 .streak-popover-mobile.streak-popover-enter {

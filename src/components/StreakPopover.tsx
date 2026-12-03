@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type { StreakSnapshot } from '../streaks/streakService';
 import { StreakStar, type StreakMilestone, type StreakStarState } from './StreakStar';
@@ -14,8 +15,6 @@ interface PopoverPosition {
   left: number;
   maxHeight: number;
   mobile: boolean;
-  mobileBottomOffset: number;
-  mobileViewportHeight: number;
 }
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -70,6 +69,7 @@ function getStatusMessage(streak: StreakSnapshot): string {
 export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, error }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const previousStreakRef = useRef<StreakSnapshot | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
@@ -96,8 +96,6 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
 
       const viewport = window.visualViewport;
       const viewportWidth = viewport?.width ?? window.innerWidth;
-      const viewportHeight = viewport?.height ?? window.innerHeight;
-      const viewportOffsetTop = viewport?.offsetTop ?? 0;
       const mobile = viewportWidth < 640;
       const width = Math.min(384, Math.max(0, viewportWidth - 24));
       const left = Math.max(12, Math.min(rect.right - width, viewportWidth - width - 12));
@@ -107,13 +105,15 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
         left,
         maxHeight: Math.max(0, window.innerHeight - top - 12),
         mobile,
-        mobileBottomOffset: Math.max(0, window.innerHeight - viewportOffsetTop - viewportHeight),
-        mobileViewportHeight: viewportHeight,
       });
     };
 
     const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+      if (
+        event.target instanceof Node
+        && !rootRef.current?.contains(event.target)
+        && !popoverRef.current?.contains(event.target)
+      ) {
         closePopover();
       }
     };
@@ -235,17 +235,19 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
       </button>
 
       {(open || isClosing) && position && (
-        <div
+        createPortal(<div
+          ref={popoverRef}
           id="dayflow-streak-popover"
           role="dialog"
           aria-label="Your streak"
           style={position.mobile ? {
             position: 'fixed',
-            left: 'max(12px, env(safe-area-inset-left))',
-            right: 'max(12px, env(safe-area-inset-right))',
-            bottom: `calc(${position.mobileBottomOffset}px + max(12px, env(safe-area-inset-bottom)))`,
+            top: 'auto',
+            left: '8px',
+            right: '8px',
+            bottom: 'calc(8px + env(safe-area-inset-bottom))',
             width: 'auto',
-            maxHeight: `min(${Math.max(0, position.mobileViewportHeight * 0.84)}px, max(0px, calc(${position.mobileViewportHeight}px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)))`,
+            maxHeight: 'min(80dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px))',
             boxSizing: 'border-box',
           } : {
             position: 'fixed',
@@ -379,7 +381,7 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
               Streak information is not available yet.
             </p>
           ) : null}
-        </div>
+        </div>, document.body)
       )}
     </div>
   );
