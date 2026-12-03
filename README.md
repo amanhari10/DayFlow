@@ -44,16 +44,17 @@ Background delivery is **not active until configured**. Apply the migration abov
    node -p "require('node:crypto').randomBytes(32).toString('hex')"
    ```
 
-   Do not commit either private value. Configure `VITE_VAPID_PUBLIC_KEY` with only the generated public key in the local/hosting build environment, then rebuild/redeploy the frontend.
+   Do not commit either private value. For a local production build, put only the public key in `.env` as `VITE_VAPID_PUBLIC_KEY`. For Vercel, open **Project → Settings → Environment Variables**, add `VITE_VAPID_PUBLIC_KEY` with the public key for the Production (and any Preview) environment, then redeploy. Vite embeds this value at build time; setting it without rebuilding will not enable subscription registration. No Vercel cron configuration is needed because Supabase `pg_cron` invokes the worker.
 
-3. From the repository root, set Edge Function secrets and deploy the worker. Use the same random cron token here and in the database Vault step below. Replace the VAPID subject with a contact address you control:
+3. Set the exact browser origins allowed to call the test-push action. Include the deployed Vercel custom/domain origin and local development origin as needed, without trailing slashes. Then, from the repository root, set Edge Function secrets and deploy the worker. Use the same random cron token here and in the database Vault step below. Replace the VAPID subject with a contact address you control:
 
    ```powershell
-   supabase secrets set DAYFLOW_CRON_SECRET="<random-cron-token>" VAPID_PUBLIC_KEY="<vapid-public-key>" VAPID_PRIVATE_KEY="<vapid-private-key>" VAPID_SUBJECT="mailto:you@example.com"
+   supabase link --project-ref "<project-ref>"
+   supabase secrets set DAYFLOW_CRON_SECRET="<random-cron-token>" DAYFLOW_ALLOWED_ORIGINS="https://your-dayflow-domain.example,http://localhost:3000" VAPID_PUBLIC_KEY="<vapid-public-key>" VAPID_PRIVATE_KEY="<vapid-private-key>" VAPID_SUBJECT="mailto:you@example.com"
    supabase functions deploy process-task-notifications
    ```
 
-   Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Do not copy the service-role key into the browser or a `VITE_` variable. The function disables gateway JWT verification but checks the separate 256-bit cron token on every request.
+   Alternatively, set these values under **Supabase Dashboard → Project Settings → Edge Functions → Secrets**. Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Do not copy the service-role key into the browser or a `VITE_` variable. The worker disables gateway JWT verification for scheduled calls, checks the separate 256-bit cron token for queue processing, and validates the signed-in user and that user's exact subscription for test pushes. Browser test requests are limited to the configured origins.
 
 4. In the Supabase SQL Editor, enable the scheduler, HTTP, and Vault extensions if they are not already enabled. Store the same random cron token as a Vault secret (replace the placeholder and keep the query private):
 
@@ -95,7 +96,9 @@ Background delivery is **not active until configured**. Apply the migration abov
    );
    ```
 
-This job runs independently of browser timers, uses the stored timezone-aware deadline (including DST changes), and claims work with row locks. A push provider/device may still delay or suppress delivery, and the OS controls alert sound. Without the migration, Edge secrets, VAPID public key, and cron job, task settings still save and overdue state/priority display locally, but background reminders and alarms are not delivered.
+After setup, open **Notifications & Reminders** and choose **Grant Permission**. With the public VAPID key in the deployed build, the browser registers its service worker, creates a per-device subscription, and stores it for the signed-in user. Use **Send test notification** to send a one-device push through the authenticated Edge Function; a successful response means the push provider accepted it, not that the OS guarantees it will display. Real task reminders, alarms, and overdue pushes are scheduled by the database trigger and processed by the cron worker.
+
+The scheduled job runs independently of browser timers, uses the stored timezone-aware deadline (including DST changes), and claims work with row locks. A push provider/device may still delay or suppress delivery, and the OS controls alert sound. Without the migration, Edge secrets, VAPID public key, allowed app origin, and cron job, task settings still save and overdue state/priority display locally, but background reminders and alarms are not delivered.
 
 Password reset uses Supabase email links. Configure the same app origin as an allowed redirect URL. Supabase email delivery limits and SMTP configuration depend on your project.
 

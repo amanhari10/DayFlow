@@ -44,6 +44,25 @@ export async function subscribeToTaskPushNotifications(): Promise<boolean> {
   return true;
 }
 
+export async function sendTaskPushTestNotification(): Promise<void> {
+  const registered = await subscribeToTaskPushNotifications();
+  if (!registered) {
+    throw new Error('Background notifications are not configured for this build or browser.');
+  }
+  if (!supabaseClient) throw new Error('Supabase is not configured for push notifications.');
+
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription();
+  if (!subscription) {
+    throw new Error('This browser does not have an active push subscription.');
+  }
+
+  const { error } = await supabaseClient.functions.invoke('process-task-notifications', {
+    body: { action: 'test', endpoint: subscription.endpoint },
+  });
+  if (error) throw error;
+}
+
 export async function unsubscribeFromTaskPushNotifications(): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
   const registration = await navigator.serviceWorker.getRegistration();

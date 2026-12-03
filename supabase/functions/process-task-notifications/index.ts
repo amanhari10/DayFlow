@@ -40,19 +40,65 @@ type DeliveryRow = {
   attempts: number;
 };
 
-const jsonResponse = (body: Record<string, unknown>, status = 200) =>
+type RequestPayload = {
+  action?: string;
+  endpoint?: string;
+};
+
+function isRequestPayload(value: unknown): value is RequestPayload {
+  return typeof value === 'object'
+    && value !== null
+    && !Array.isArray(value)
+    && (!('action' in value) || typeof value.action === 'string')
+    && (!('endpoint' in value) || typeof value.endpoint === 'string');
+}
+
+const corsHeaders = (origin: string | null) => {
+  const headers = new Headers({
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  });
+  if (origin) headers.set('Access-Control-Allow-Origin', origin);
+  return headers;
+};
+
+const jsonResponse = (body: Record<string, unknown>, status = 200, origin: string | null = null) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: corsHeaders(origin),
   });
 
 Deno.serve(async (request) => {
-  if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+  const origin = request.headers.get('origin');
+  const allowedOrigins = (Deno.env.get('DAYFLOW_ALLOWED_ORIGINS') ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  if (request.method === 'OPTIONS') {
+    if (!origin || !allowedOrigins.includes(origin)) {
+      return jsonResponse({ error: 'Origin not allowed' }, 403);
+    }
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (origin && !allowedOrigins.includes(origin)) {
+    return jsonResponse({ error: 'Origin not allowed' }, 403);
+  }
+  if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405, origin);
+
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON body' }, 400, origin);
+  }
+  if (!isRequestPayload(payload)) {
+    return jsonResponse({ error: 'Invalid request body' }, 400, origin);
+  }
 
   const cronSecret = Deno.env.get('DAYFLOW_CRON_SECRET');
-  const suppliedSecret = request.headers.get('x-dayflow-cron-secret');
-  if (!cronSecret || suppliedSecret !== cronSecret) return jsonResponse({ error: 'Unauthorized' }, 401);
-
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY');
@@ -60,7 +106,7 @@ Deno.serve(async (request) => {
   const vapidSubject = Deno.env.get('VAPID_SUBJECT');
   if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
     console.error('Task notification worker is missing required Supabase or VAPID secrets.');
-    return jsonResponse({ error: 'Notification delivery is not configured.' }, 500);
+    return jsonResponse({ error: 'Notification delivery is not configured.' }, 500, origin);
   }
 
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
@@ -68,13 +114,80 @@ Deno.serve(async (request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  if (payload.action === 'test') {
+    if (!origin || !allowedOrigins.includes(origin)) {
+      return jsonResponse({ error: 'Origin not allowed' }, 403, origin);
+    }
+    const authorization = request.headers.get('authorization') ?? '';
+    const accessToken = /^Bearer\s+(.+)$/i.exec(authorization)?.[1];
+    if (!accessToken) return jsonResponse({ error: 'Authentication required' }, 401, origin);
+
+    const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
+    if (userError || !userData.user) {
+      return jsonResponse({ error: 'Authentication required' }, 401, origin);
+    }
+    if (!payload.endpoint || payload.endpoint.length > 2048) {
+      return jsonResponse({ error: 'A valid device subscription is required.' }, 400, origin);
+    }
+
+    const { data: subscription, error: subscriptionError } = await supabase
+      .from('dayflow_push_subscriptions')
+      .select('id, endpoint, p256dh, auth')
+      .eq('user_id', userData.user.id)
+      .eq('endpoint', payload.endpoint)
+      .maybeSingle();
+    if (subscriptionError) {
+      console.error('Unable to find the authenticated test-push subscription:', subscriptionError.message);
+      return jsonResponse({ error: 'Unable to load this device subscription.' }, 500, origin);
+    }
+    if (!subscription) {
+      return jsonResponse({ error: 'This device is not registered for this account.' }, 404, origin);
+    }
+
+    try {
+      await webpush.sendNotification(
+        {
+          endpoint: subscription.endpoint,
+          keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+        },
+        JSON.stringify({
+          title: 'DayFlow test notification',
+          body: 'Background push is reaching this browser. Tap to open DayFlow.',
+          type: 'test',
+          tag: `dayflow-test-${crypto.randomUUID()}`,
+          url: '/',
+        }),
+        { TTL: 300, urgency: 'normal' },
+      );
+    } catch (error) {
+      const statusCode = typeof error === 'object' && error !== null && 'statusCode' in error
+        ? Number(error.statusCode)
+        : 0;
+      if (statusCode === 404 || statusCode === 410) {
+        const { error: deleteError } = await supabase
+          .from('dayflow_push_subscriptions')
+          .delete()
+          .eq('id', subscription.id);
+        if (deleteError) console.error('Unable to remove expired test-push subscription:', deleteError.message);
+        return jsonResponse({ error: 'This device push subscription has expired. Enable notifications again.' }, 410, origin);
+      }
+      console.error('Test push provider request failed:', error);
+      return jsonResponse({ error: 'The push provider rejected the test notification.' }, 502, origin);
+    }
+
+    return jsonResponse({ accepted: true }, 202, origin);
+  }
+
+  const suppliedSecret = request.headers.get('x-dayflow-cron-secret');
+  if (!cronSecret || suppliedSecret !== cronSecret) return jsonResponse({ error: 'Unauthorized' }, 401, origin);
+
   const { data: jobs, error: claimError } = await supabase.rpc(
     'claim_dayflow_task_notification_jobs',
     { p_limit: 100 },
   );
   if (claimError) {
     console.error('Unable to claim DayFlow task notification jobs:', claimError.message);
-    return jsonResponse({ error: 'Unable to claim notification jobs.' }, 500);
+    return jsonResponse({ error: 'Unable to claim notification jobs.' }, 500, origin);
   }
 
   let delivered = 0;
@@ -247,5 +360,5 @@ Deno.serve(async (request) => {
     if (nextState === 'sent') delivered += 1;
   }
 
-  return jsonResponse({ claimed: jobs?.length ?? 0, delivered, skipped });
+  return jsonResponse({ claimed: jobs?.length ?? 0, delivered, skipped }, 200, origin);
 });

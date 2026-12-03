@@ -8,6 +8,7 @@ import { Bell, Check, Trash2, X, AlertTriangle, Calendar, Gift, Clock, ShieldChe
 import { useApp } from '../context/AppContext';
 import { getTodayDateString, calculateBirthdayInfo, formatReadableDate } from '../utils/helpers';
 import { isTaskOverdue } from '../tasks/taskReminders';
+import { sendTaskPushTestNotification } from '../tasks/pushNotifications';
 
 interface NotificationPanelProps {
   isOpen: boolean;
@@ -121,18 +122,16 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, on
               <button
                 onClick={() => {
                   setPushSetupMessage(null);
-                  void requestNotificationPermission().then((ready) => {
-                    setPushSetupMessage(ready
-                      ? 'Background task alerts are enabled on this browser.'
-                      : 'Background task alerts are not supported by this browser.');
+                  void sendTaskPushTestNotification().then(() => {
+                    setPushSetupMessage('The push service accepted the test notification. Check this device; delivery can still be delayed or suppressed by the browser or operating system.');
                   }).catch((error: unknown) => {
-                    console.error('Unable to set up background task alerts:', error);
-                    setPushSetupMessage(error instanceof Error ? error.message : 'Background task alerts could not be enabled.');
+                    console.error('Unable to send a DayFlow test push:', error);
+                    setPushSetupMessage(error instanceof Error ? error.message : 'The test notification could not be sent.');
                   });
                 }}
                 className="shrink-0 rounded-lg bg-accent-theme px-3 py-1.5 font-medium text-white hover:bg-accent-hover"
               >
-                Enable on this browser
+                Send test notification
               </button>
             </div>
             {pushSetupMessage && <p role="status" className="mt-2 text-secondary-theme">{pushSetupMessage}</p>}

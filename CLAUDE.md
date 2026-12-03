@@ -137,7 +137,7 @@ Read this first when the project folder is uploaded again. It records what the a
    - Existing tasks can opt into a reminder, an alarm, both, or no deadline notification; new tasks default to no notification, and legacy reminder choices are preserved.
    - Deadlines are stored as timezone-aware timestamps in the existing task records. Overdue state and one-level effective-priority escalation are derived without changing the saved priority.
    - Overdue tasks can capture a reason and optional explanation once. Reminder settings and accountability data use existing per-user record ownership and Realtime sync.
-   - Added per-browser Web Push subscriptions, a deduplicated server-side job/delivery queue, a scheduled Supabase Edge Function, and setup steps in `README.md`. OS/browser notification settings control sound; DayFlow does not guarantee sound or continuously ring.
+   - Added per-browser Web Push subscriptions, a deduplicated server-side job/delivery queue, a scheduled Supabase Edge Function, and an authenticated current-device test-push action with exact-origin CORS. Setup steps are in `README.md`. OS/browser notification settings control sound; DayFlow does not guarantee sound or continuously ring.
    - Background delivery is not active until the new migration, VAPID secrets/public key, Edge Function, and cron job are configured in Supabase. The local browser tests do not deliver push notifications.
 
 ## Current dashboard widget IDs
