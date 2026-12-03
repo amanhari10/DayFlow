@@ -14,6 +14,8 @@ interface PopoverPosition {
   left: number;
   maxHeight: number;
   mobile: boolean;
+  mobileBottomOffset: number;
+  mobileViewportHeight: number;
 }
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -92,15 +94,21 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
 
-      const mobile = window.innerWidth < 640;
-      const width = Math.min(384, Math.max(0, window.innerWidth - 24));
-      const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
-      const top = Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - 200));
+      const viewport = window.visualViewport;
+      const viewportWidth = viewport?.width ?? window.innerWidth;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      const viewportOffsetTop = viewport?.offsetTop ?? 0;
+      const mobile = viewportWidth < 640;
+      const width = Math.min(384, Math.max(0, viewportWidth - 24));
+      const left = Math.max(12, Math.min(rect.right - width, viewportWidth - width - 12));
+      const top = rect.bottom + 8;
       setPosition({
         top,
         left,
         maxHeight: Math.max(0, window.innerHeight - top - 12),
         mobile,
+        mobileBottomOffset: Math.max(0, window.innerHeight - viewportOffsetTop - viewportHeight),
+        mobileViewportHeight: viewportHeight,
       });
     };
 
@@ -119,13 +127,19 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
 
     updatePosition();
     window.addEventListener('resize', updatePosition);
+    window.addEventListener('orientationchange', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
+    window.visualViewport?.addEventListener('resize', updatePosition);
+    window.visualViewport?.addEventListener('scroll', updatePosition);
     document.addEventListener('pointerdown', closeOnOutsidePointer);
     document.addEventListener('keydown', closeOnEscape);
 
     return () => {
       window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('orientationchange', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
+      window.visualViewport?.removeEventListener('resize', updatePosition);
+      window.visualViewport?.removeEventListener('scroll', updatePosition);
       document.removeEventListener('pointerdown', closeOnOutsidePointer);
       document.removeEventListener('keydown', closeOnEscape);
     };
@@ -227,19 +241,21 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
           aria-label="Your streak"
           style={position.mobile ? {
             position: 'fixed',
-            left: 12,
-            right: 12,
-            bottom: 'max(env(safe-area-inset-bottom), 12px)',
+            left: 'max(12px, env(safe-area-inset-left))',
+            right: 'max(12px, env(safe-area-inset-right))',
+            bottom: `calc(${position.mobileBottomOffset}px + max(12px, env(safe-area-inset-bottom)))`,
             width: 'auto',
-            maxHeight: 'calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)',
+            maxHeight: `min(${Math.max(0, position.mobileViewportHeight * 0.84)}px, max(0px, calc(${position.mobileViewportHeight}px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)))`,
+            boxSizing: 'border-box',
           } : {
             position: 'fixed',
             top: position.top,
             left: position.left,
             width: 'min(24rem, calc(100vw - 1.5rem))',
             maxHeight: position.maxHeight,
+            boxSizing: 'border-box',
           }}
-          className={`z-[60] overflow-y-auto overscroll-contain rounded-2xl border border-theme bg-card-theme p-4 text-primary-theme shadow-elevated sm:p-5 ${position.mobile ? 'streak-popover-mobile' : ''} ${isClosing ? 'streak-popover-exit' : 'streak-popover-enter'}`}
+          className={`z-[60] overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl border border-theme bg-card-theme p-4 text-primary-theme shadow-elevated sm:p-5 ${position.mobile ? 'streak-popover-mobile' : ''} ${isClosing ? 'streak-popover-exit' : 'streak-popover-enter'}`}
         >
           <div className="flex items-start gap-3">
             <StreakStar state={triggerStarState} size="hero" milestone={milestone} celebration={celebration} />

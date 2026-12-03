@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StreakPopover } from './StreakPopover';
 import type { StreakSnapshot } from '../streaks/streakService';
 
@@ -185,15 +185,60 @@ describe('StreakPopover', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
   });
 
-  it('uses a safe-area-aware bottom sheet on narrow screens', () => {
+  it.each([
+    [320, 400],
+    [375, 667],
+    [430, 480],
+  ])('keeps the mobile sheet within a %spx by %spx viewport', (width, height) => {
     const originalWidth = window.innerWidth;
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    const originalHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
     render(<StreakPopover streak={streak} loading={false} error={null} />);
     fireEvent.click(screen.getByRole('button', { name: /streak: 7 days/i }));
 
     const dialog = screen.getByRole('dialog', { name: 'Your streak' });
     expect(dialog.className).toContain('streak-popover-mobile');
-    expect(dialog.getAttribute('style')).toContain('safe-area-inset-bottom');
+    expect(dialog.style.position).toBe('fixed');
+    expect(dialog.style.left).toContain('safe-area-inset-left');
+    expect(dialog.style.right).toContain('safe-area-inset-right');
+    expect(dialog.style.bottom).toContain('safe-area-inset-bottom');
+    expect(dialog.style.maxHeight).toContain(`${height * 0.84}px`);
+    expect(dialog.style.maxHeight).toContain(`${height}px`);
+    expect(dialog.className).toContain('streak-popover-enter');
+    expect(dialog.className).toContain('overflow-x-hidden');
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+  });
+
+  it('recomputes mobile sheet bounds when the visual viewport resizes', () => {
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    const originalVisualViewport = window.visualViewport;
+    const viewport = new EventTarget() as VisualViewport;
+    Object.defineProperties(viewport, {
+      width: { configurable: true, writable: true, value: 375 },
+      height: { configurable: true, writable: true, value: 600 },
+      offsetTop: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+
+    render(<StreakPopover streak={streak} loading={false} error={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /streak: 7 days/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Your streak' });
+    expect(dialog.style.bottom).toContain('200px');
+    expect(dialog.style.maxHeight).toContain('504px');
+
+    Object.defineProperty(viewport, 'height', { configurable: true, writable: true, value: 360 });
+    Object.defineProperty(viewport, 'offsetTop', { configurable: true, writable: true, value: 40 });
+    act(() => viewport.dispatchEvent(new Event('resize')));
+    expect(dialog.style.bottom).toContain('400px');
+    expect(dialog.style.maxHeight).toContain('302.4px');
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: originalVisualViewport });
   });
 });
