@@ -56,6 +56,56 @@ export interface Database {
         };
         Relationships: [];
       };
+      dayflow_streaks: {
+        Row: {
+          user_id: string;
+          current_streak: number;
+          freeze_count: number;
+          reward_progress: number;
+          last_processed_date: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          current_streak?: number;
+          freeze_count?: number;
+          reward_progress?: number;
+          last_processed_date: string;
+          updated_at?: string;
+        };
+        Update: {
+          current_streak?: number;
+          freeze_count?: number;
+          reward_progress?: number;
+          last_processed_date?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      dayflow_streak_days: {
+        Row: {
+          user_id: string;
+          local_date: string;
+          status: string;
+          timezone: string;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          local_date: string;
+          status: string;
+          timezone: string;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          local_date?: string;
+          status?: string;
+          timezone?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -66,6 +116,20 @@ export interface Database {
       replace_dayflow_records: {
         Args: { p_records: Json; p_replace: boolean };
         Returns: undefined;
+      };
+      get_dayflow_streak: {
+        Args: { p_timezone: string };
+        Returns: Json;
+      };
+      record_dayflow_activity: {
+        Args: {
+          p_timezone: string;
+          p_activity_type: string;
+          p_store_name: string;
+          p_record_id: string;
+          p_data: Json;
+        };
+        Returns: Json;
       };
     };
     Enums: Record<string, never>;

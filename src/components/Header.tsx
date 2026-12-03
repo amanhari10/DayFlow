@@ -8,6 +8,7 @@ import { Menu, Search, Plus, Bell, Play, Pause, Bot } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { getTodayDateString, calculateBirthdayInfo } from '../utils/helpers';
 import { formatShortcut } from '../utils/shortcuts';
+import { StreakPopover } from './StreakPopover';
 
 interface HeaderProps {
   onOpenMobileSidebar: () => void;
@@ -30,6 +31,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar, onOpenNotif
     events,
     birthdays,
     notifications,
+    streak,
+    streakLoading,
+    streakError,
   } = useApp();
 
   const todayStr = getTodayDateString();
@@ -120,6 +124,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar, onOpenNotif
           <Bot className="h-4 w-4 text-accent-theme" />
           <span className="hidden lg:inline">Assistant</span>
         </button>
+
+        <StreakPopover streak={streak} loading={streakLoading} error={streakError} />
 
         {/* Focus Timer Mini Pill (Header) */}
         {activeView !== 'focus' && (

@@ -61,6 +61,11 @@ import {
   parseRealtimeTimestamp,
   uniqueRecords,
 } from './realtimeSync';
+import {
+  fetchStreakSnapshot,
+  saveStreakActivity,
+} from '../streaks/streakService';
+import type { StreakActivityType, StreakSnapshot } from '../streaks/streakService';
 
 const QUICK_ACTION_TARGETS: Partial<Record<ActiveView, QuickActionTarget>> = {
   timeline: 'timeline',
@@ -128,6 +133,9 @@ interface AppContextType {
   settings: UserSettings;
   isLoading: boolean;
   storageError: string | null;
+  streak: StreakSnapshot | null;
+  streakLoading: boolean;
+  streakError: string | null;
 
   // Expansion Data
   goals: LifeGoal[];
@@ -372,6 +380,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [isLoading, setIsLoading] = useState(true);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [streak, setStreak] = useState<StreakSnapshot | null>(null);
+  const [streakLoading, setStreakLoading] = useState(true);
+  const [streakError, setStreakError] = useState<string | null>(null);
 
   // Navigation & UI
   const [activeView, setActiveView] = useState<ActiveView>(() => {
@@ -480,6 +491,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await updateSettings({ accentColor: color });
     },
     [updateSettings]
+  );
+
+  const persistStreakActivity = useCallback(
+    async (activityType: StreakActivityType, storeName: StoreName, record: { id: string }): Promise<void> => {
+      try {
+        const updatedStreak = await saveStreakActivity(activityType, storeName, record);
+        setStreak(updatedStreak);
+        setStreakError(null);
+        setStorageError((current) => current?.startsWith('Streak sync:') ? null : current);
+      } catch (error) {
+        console.error('Unable to save streak activity:', error);
+        setStreakError('Unable to update your streak. Check your connection and try again.');
+        setStorageError('Streak sync: Unable to save the qualifying activity and update your streak.');
+        throw error;
+      }
+    },
+    []
   );
 
   const openQuickAddWithTab = useCallback((tab: 'task' | 'event' | 'birthday' | 'habit' | 'note' | 'goal' | 'expense' | 'reading') => {
@@ -920,6 +948,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [isLoading, user?.id]);
 
+  useEffect(() => {
+    const client = supabaseClient;
+    const userId = user?.id;
+    if (!userId) {
+      setStreak(null);
+      setStreakLoading(false);
+      setStreakError(null);
+      return;
+    }
+    if (!client || isLoading) return;
+
+    let active = true;
+    let refreshPromise: Promise<void> | null = null;
+    let midnightTimer: number | undefined;
+
+    const refresh = (): Promise<void> => {
+      if (refreshPromise) return refreshPromise;
+      refreshPromise = (async () => {
+        try {
+          const updatedStreak = await fetchStreakSnapshot();
+          if (!active) return;
+          setStreak(updatedStreak);
+          setStreakError(null);
+        } catch (error) {
+          console.error('Unable to load DayFlow streak:', error);
+          if (active) setStreakError('Unable to load your streak. Check your connection and Supabase setup.');
+        } finally {
+          if (active) setStreakLoading(false);
+          refreshPromise = null;
+        }
+      })();
+      return refreshPromise;
+    };
+
+    const scheduleMidnightRefresh = () => {
+      const now = new Date();
+      const nextLocalMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
+      midnightTimer = window.setTimeout(() => {
+        void refresh();
+        scheduleMidnightRefresh();
+      }, Math.max(1000, nextLocalMidnight.getTime() - now.getTime()));
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+
+    setStreak(null);
+    setStreakLoading(true);
+    void refresh();
+    scheduleMidnightRefresh();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const channel = client
+      .channel(`dayflow_streaks:${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'dayflow_streaks',
+          filter: `user_id=eq.${userId}`,
+        },
+        () => void refresh()
+      )
+      .subscribe((status, error) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') void refresh();
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          console.error('DayFlow streak Realtime subscription error:', error ?? status);
+          setStreakError('Live streak sync is interrupted. Changes will refresh when the connection recovers.');
+        }
+      });
+
+    return () => {
+      active = false;
+      if (midnightTimer !== undefined) window.clearTimeout(midnightTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      void channel.unsubscribe();
+    };
+  }, [isLoading, user?.id]);
+
   // Persist due reminders so the notification panel has a useful history as well as live alerts.
   useEffect(() => {
     if (isLoading) return;
@@ -1062,11 +1172,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             timestamp: new Date().toISOString(),
           };
 
-          void db.put(STORES.FOCUS_SESSIONS, newSession)
+          const saveSession = timerMode === 'focus'
+            ? persistStreakActivity('focus', STORES.FOCUS_SESSIONS, newSession)
+            : db.put(STORES.FOCUS_SESSIONS, newSession).then(() => undefined);
+          void saveSession
             .then(() => setFocusSessions((prev) => [newSession, ...prev]))
             .catch((error: unknown) => {
               console.error('Unable to save completed focus session:', error);
-              setStorageError('Unable to save a completed focus session to Supabase.');
+              setStorageError('Unable to save a completed focus session and update your streak.');
             });
 
           if (settings.browserNotifications && 'Notification' in window && Notification.permission === 'granted') {
@@ -1097,7 +1210,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isTimerRunning, timerMode, settings, linkedTaskId, tasks]);
+  }, [isTimerRunning, timerMode, settings, linkedTaskId, tasks, persistStreakActivity]);
 
   // Pomodoro timer document title
   useEffect(() => {
@@ -1182,9 +1295,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const updateTask = useCallback(async (updated: Task): Promise<void> => {
-    await db.put(STORES.TASKS, updated);
-    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-  }, []);
+    const existing = tasks.find((task) => task.id === updated.id);
+    const becameCompleted = Boolean(existing && existing.status !== 'completed' && updated.status === 'completed');
+    const toSave = becameCompleted
+      ? { ...updated, completedAt: new Date().toISOString() }
+      : updated;
+
+    if (becameCompleted) {
+      await persistStreakActivity('task', STORES.TASKS, toSave);
+    } else {
+      await db.put(STORES.TASKS, toSave);
+    }
+    setTasks((prev) => prev.map((t) => (t.id === toSave.id ? toSave : t)));
+  }, [tasks, persistStreakActivity]);
 
   const deleteTask = useCallback(async (id: string): Promise<void> => {
     await db.delete(STORES.TASKS, id);
@@ -1203,7 +1326,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         completedAt: isNowCompleted ? new Date().toISOString() : undefined,
       };
 
-      await db.put(STORES.TASKS, updated);
+      if (isNowCompleted) {
+        await persistStreakActivity('task', STORES.TASKS, updated);
+      } else {
+        await db.put(STORES.TASKS, updated);
+      }
 
       if (isNowCompleted) {
         triggerCelebration();
@@ -1226,23 +1353,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     },
-    [tasks]
+    [tasks, persistStreakActivity]
   );
 
   const moveTaskStatus = useCallback(
     async (id: string, status: Task['status']): Promise<void> => {
       const target = tasks.find((t) => t.id === id);
       if (!target) return;
+      const becameCompleted = status === 'completed' && target.status !== 'completed';
       const updated: Task = {
         ...target,
         status,
         completedAt: status === 'completed' ? new Date().toISOString() : undefined,
       };
-      await db.put(STORES.TASKS, updated);
+      if (becameCompleted) {
+        await persistStreakActivity('task', STORES.TASKS, updated);
+      } else {
+        await db.put(STORES.TASKS, updated);
+      }
       if (status === 'completed') triggerCelebration();
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     },
-    [tasks]
+    [tasks, persistStreakActivity]
   );
 
   // Calendar Events CRUD
@@ -1308,6 +1440,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (habitId: string, dateStr?: string): Promise<void> => {
       const targetDate = dateStr || getTodayDateString();
       const existing = habitCheckins.find((c) => c.habitId === habitId && c.date === targetDate);
+      const habit = habits.find((item) => item.id === habitId);
+      const countsForStreak = targetDate === getTodayDateString() && Boolean(habit);
 
       if (existing) {
         if (existing.completed) {
@@ -1315,7 +1449,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setHabitCheckins((prev) => prev.filter((c) => c.id !== existing.id));
         } else {
           const updated: HabitCheckin = { ...existing, completed: true };
-          await db.put(STORES.HABIT_CHECKINS, updated);
+          if (countsForStreak) {
+            await persistStreakActivity('habit', STORES.HABIT_CHECKINS, updated);
+          } else {
+            await db.put(STORES.HABIT_CHECKINS, updated);
+          }
           triggerCelebration();
           setHabitCheckins((prev) => prev.map((c) => (c.id === existing.id ? updated : c)));
         }
@@ -1326,12 +1464,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           date: targetDate,
           completed: true,
         };
-        await db.put(STORES.HABIT_CHECKINS, newCheckin);
+        if (countsForStreak) {
+          await persistStreakActivity('habit', STORES.HABIT_CHECKINS, newCheckin);
+        } else {
+          await db.put(STORES.HABIT_CHECKINS, newCheckin);
+        }
         triggerCelebration();
         setHabitCheckins((prev) => [...prev, newCheckin]);
       }
     },
-    [habitCheckins]
+    [habitCheckins, habits, persistStreakActivity]
   );
 
   // Notes CRUD
@@ -1343,10 +1485,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: nowStr,
       updatedAt: nowStr,
     };
-    await db.put(STORES.NOTES, newNote);
+    if (newNote.category === 'journal') {
+      await persistStreakActivity('journal', STORES.NOTES, newNote);
+    } else {
+      await db.put(STORES.NOTES, newNote);
+    }
     setNotes((prev) => [newNote, ...prev]);
     return newNote;
-  }, []);
+  }, [persistStreakActivity]);
 
   const updateNote = useCallback(async (updated: Note): Promise<void> => {
     const toSave: Note = { ...updated, updatedAt: new Date().toISOString() };
@@ -1512,11 +1658,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Expenses & Budget
   const addExpense = useCallback(async (data: Omit<ExpenseTransaction, 'id'>): Promise<ExpenseTransaction> => {
-    const item: ExpenseTransaction = createEntity(data, 'exp');
-    await db.put(STORES.EXPENSES, item);
+    const item: ExpenseTransaction = createEntity({ ...data, createdAt: new Date().toISOString() }, 'exp');
+    await persistStreakActivity('expense', STORES.EXPENSES, item);
     setExpenses((prev) => [item, ...prev]);
     return item;
-  }, []);
+  }, [persistStreakActivity]);
   const updateExpense = useCallback(async (updated: ExpenseTransaction) => {
     await db.put(STORES.EXPENSES, updated);
     setExpenses((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
@@ -2010,6 +2156,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         settings,
         isLoading,
         storageError,
+        streak,
+        streakLoading,
+        streakError,
         goals,
         bucketList,
         timelineMemories,
