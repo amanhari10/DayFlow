@@ -133,6 +133,12 @@ Read this first when the project folder is uploaded again. It records what the a
    - New streak states begin with three freezes, cap inventory at five, award one freeze per 14 active days, consume one freeze per missed local date, and reset the streak after unprotected misses. A freeze preserves the streak count but resets reward progress.
    - Missed dates are processed on the next signed-in app open or meaningful activity. Streak state is published through Supabase Realtime; the app refreshes after subscription, visibility changes, and local midnight.
    - The Supabase streak migration has been applied to the connected project. The SQL behavior and access-isolation cases are in `supabase/tests/dayflow_streaks.test.sql`.
+25. **Smart task reminders and overdue accountability**
+   - Existing tasks can opt into a reminder, an alarm, both, or no deadline notification; new tasks default to no notification, and legacy reminder choices are preserved.
+   - Deadlines are stored as timezone-aware timestamps in the existing task records. Overdue state and one-level effective-priority escalation are derived without changing the saved priority.
+   - Overdue tasks can capture a reason and optional explanation once. Reminder settings and accountability data use existing per-user record ownership and Realtime sync.
+   - Added per-browser Web Push subscriptions, a deduplicated server-side job/delivery queue, a scheduled Supabase Edge Function, and setup steps in `README.md`. OS/browser notification settings control sound; DayFlow does not guarantee sound or continuously ring.
+   - Background delivery is not active until the new migration, VAPID secrets/public key, Edge Function, and cron job are configured in Supabase. The local browser tests do not deliver push notifications.
 
 ## Current dashboard widget IDs
 `todayTasks`, `dailyProgress`, `dailyQuote`, `upcomingEvents`, `upcomingBirthdays`, `habitOverview`, `goalProgress`, `budgetOverview`, `fitnessSummary`, `dailyChecklist`, `upcomingTrips`, `focusTimer`, `overdueTasks` (banner above the grid), `quickNotes`, `quickLinks`.
@@ -146,6 +152,7 @@ To add a new widget: add it to `DEFAULT_WIDGETS` and to the defaults in `sampleD
 - PWA install/update behavior still needs physical-device checks, especially Add to Home Screen and storage/update behavior in iOS Safari.
 - Apply `supabase/migrations/20261124000000_retry_safe_dayflow_migration.sql` to the connected project, then verify migration from each browser origin that may contain legacy data. The local browser test suite does not contact a live Supabase project.
 - Apply `supabase/migrations/20261129000000_dayflow_realtime.sql` to the connected project and verify multi-device synchronization against that live Supabase project. Local tests do not connect to Supabase.
+- Apply `supabase/migrations/20261204000000_dayflow_task_reminders.sql`, configure VAPID and cron secrets, deploy `process-task-notifications`, and verify delivery against a configured Supabase project. No Supabase CLI or Deno runtime is available in this working copy for database/Edge Function validation.
 - Run `supabase test db` in a configured local Supabase environment. Verify task, habit, journal, focus, transaction, timezone, and multi-device streak updates against the connected project.
 - Deploy the `delete-account` Edge Function and set its `APP_ORIGIN` secret before the Delete Account action can work. The function also requires Supabase's server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; never place the service-role key in the browser environment.
 - Run `supabase test db` against a configured local Supabase test environment to execute the RLS test. No live Supabase project was available for end-to-end or database-test execution.

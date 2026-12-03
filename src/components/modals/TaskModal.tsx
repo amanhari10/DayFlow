@@ -4,11 +4,12 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { X, Plus, Trash2, Calendar, Clock, Tag, AlertCircle, Repeat, CheckSquare } from 'lucide-react';
+import { X, Plus, Trash2, Calendar, Clock, Tag, AlertCircle, Repeat, CheckSquare, Bell, Siren } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { Task, Priority, TaskStatus, RecurrencePattern, Subtask } from '../../types';
+import { Task, Priority, TaskStatus, RecurrencePattern, Subtask, TaskAccountability, TaskReminderMode, MissedTaskReason } from '../../types';
 import { getTodayDateString } from '../../utils/helpers';
 import { DateTimePicker } from '../DateTimePicker';
+import { createTaskAccountability, getTaskReminderMode, isTaskOverdue } from '../../tasks/taskReminders';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -17,6 +18,14 @@ interface TaskModalProps {
 }
 
 const CATEGORIES = ['Work', 'Personal', 'Health', 'Finance', 'Design', 'Learning', 'Errands', 'Other'];
+const MISSED_REASONS: Array<{ value: MissedTaskReason; label: string }> = [
+  { value: 'unexpected_work', label: 'Unexpected work' },
+  { value: 'forgot', label: 'Forgot about it' },
+  { value: 'not_enough_time', label: 'Not enough time' },
+  { value: 'more_difficult', label: 'Task was more difficult than expected' },
+  { value: 'no_longer_needed', label: 'No longer needed' },
+  { value: 'other', label: 'Other reason' },
+];
 
 export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, task }) => {
   const { addTask, updateTask, settings } = useApp();
@@ -34,6 +43,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, task }) =
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [recurrence, setRecurrence] = useState<RecurrencePattern>('none');
   const [reminder, setReminder] = useState(false);
+  const [reminderMode, setReminderMode] = useState<TaskReminderMode>('none');
+  const [reminderMinutesBefore, setReminderMinutesBefore] = useState<5 | 15 | 30 | 60>(15);
+  const [dueTimezone, setDueTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const [accountability, setAccountability] = useState<TaskAccountability | undefined>();
+  const [accountabilityOpen, setAccountabilityOpen] = useState(false);
+  const [missedReason, setMissedReason] = useState<MissedTaskReason>('unexpected_work');
+  const [missedExplanation, setMissedExplanation] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -48,7 +64,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, task }) =
       setTags(task.tags || []);
       setSubtasks(task.subtasks || []);
       setRecurrence(task.recurrence || 'none');
-      setReminder(task.reminder || false);
+      const taskReminderMode = getTaskReminderMode(task);
+      setReminderMode(taskReminderMode);
+      setReminder(taskReminderMode !== 'none');
+      setReminderMinutesBefore(task.reminderMinutesBefore || 15);
+      setDueTimezone(task.dueTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      setAccountability(task.accountability);
+      setAccountabilityOpen(isTaskOverdue(task) && !task.accountability);
     } else {
       setTitle('');
       setDescription('');
@@ -61,6 +83,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, task }) =
       setSubtasks([]);
       setRecurrence('none');
       setReminder(false);
+      setReminderMode('none');
+      setReminderMinutesBefore(15);
+      setDueTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      setAccountability(undefined);
+      setAccountabilityOpen(false);
     }
     setError('');
   }, [task, isOpen, settings.defaultTaskPriority]);
@@ -103,6 +130,25 @@ export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, task }) =
     setSubtasks(subtasks.filter((s) => s.id !== subId));
   };
 
+  const handleSaveAccountability = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!task) return;
+    const entry = createTaskAccountability(task, missedReason, missedExplanation);
+    if (!entry) {
+      setError('This task deadline could not be read, so the missed-task reason was not saved.');
+      return;
+    }
+
+    try {
+      await updateTask({ ...task, accountability: entry });
+      setAccountability(entry);
+      setAccountabilityOpen(false);
+    } catch (saveError) {
+      console.error('Unable to save the missed-task reason:', saveError);
+      setError(saveError instanceof Error ? saveError.message : 'The missed-task reason could not be saved.');
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
@@ -110,35 +156,48 @@ export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, task }) =
       return;
     }
 
-    if (task) {
-      await updateTask({
-        ...task,
-        title: title.trim(),
-        description: description.trim(),
-        dueDate,
-        dueTime: dueTime || undefined,
-        priority,
-        status,
-        category,
-        tags,
-        subtasks,
-        recurrence,
-        reminder,
-      });
-    } else {
-      await addTask({
-        title: title.trim(),
-        description: description.trim(),
-        dueDate,
-        dueTime: dueTime || undefined,
-        priority,
-        status,
-        category,
-        tags,
-        subtasks,
-        recurrence,
-        reminder,
-      });
+    try {
+      if (task) {
+        await updateTask({
+          ...task,
+          title: title.trim(),
+          description: description.trim(),
+          dueDate,
+          dueTime: dueTime || undefined,
+          priority,
+          status,
+          category,
+          tags,
+          subtasks,
+          recurrence,
+          reminder,
+          reminderMode,
+          reminderMinutesBefore,
+          dueTimezone,
+          accountability,
+        });
+      } else {
+        await addTask({
+          title: title.trim(),
+          description: description.trim(),
+          dueDate,
+          dueTime: dueTime || undefined,
+          priority,
+          status,
+          category,
+          tags,
+          subtasks,
+          recurrence,
+          reminder,
+          reminderMode,
+          reminderMinutesBefore,
+          dueTimezone,
+        });
+      }
+    } catch (submitError) {
+      console.error('Unable to save task:', submitError);
+      setError(submitError instanceof Error ? submitError.message : 'The task could not be saved.');
+      return;
     }
 
     onClose();
@@ -163,6 +222,49 @@ export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, task }) =
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <section className="rounded-xl border border-theme bg-secondary-theme/50 p-3">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-accent-theme" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-primary-theme">Smart reminders</h3>
+          </div>
+          <p className="mt-1 text-xs text-secondary-theme">
+            Device notifications require permission. Background delivery also requires DayFlow push setup.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="text-xs font-medium text-secondary-theme">
+              Notification
+              <select
+                value={reminderMode}
+                onChange={(event) => {
+                  const mode = event.target.value as TaskReminderMode;
+                  setReminderMode(mode);
+                  setReminder(mode !== 'none');
+                }}
+                className="mt-1 w-full rounded-lg border border-theme bg-input-theme px-3 py-2 text-sm text-primary-theme"
+              >
+                <option value="none">No notification</option>
+                <option value="reminder">Reminder</option>
+                <option value="alarm">Alarm</option>
+                <option value="both">Reminder and alarm</option>
+              </select>
+            </label>
+            <label className="text-xs font-medium text-secondary-theme">
+              Reminder timing
+              <select
+                value={reminderMinutesBefore}
+                onChange={(event) => setReminderMinutesBefore(Number(event.target.value) as 5 | 15 | 30 | 60)}
+                disabled={reminderMode !== 'reminder' && reminderMode !== 'both'}
+                className="mt-1 w-full rounded-lg border border-theme bg-input-theme px-3 py-2 text-sm text-primary-theme disabled:opacity-50"
+              >
+                <option value={5}>5 minutes before</option>
+                <option value={15}>15 minutes before</option>
+                <option value={30}>30 minutes before</option>
+                <option value={60}>60 minutes before</option>
+              </select>
+            </label>
+          </div>
+        </section>
 
         {error && (
           <div className="mt-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-500 text-sm flex items-center gap-2">
@@ -416,6 +518,71 @@ export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, task }) =
           </div>
         </form>
       </div>
+
+      {accountabilityOpen && task && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={(event) => void handleSaveAccountability(event)}
+            className="w-full max-w-md rounded-2xl border border-theme bg-modal-theme p-5 text-primary-theme shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="missed-task-title"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/10 text-rose-500">
+                  <Siren className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 id="missed-task-title" className="text-lg font-bold">Why couldn&apos;t you complete this task?</h2>
+                <p className="mt-1 text-sm text-secondary-theme">{task.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccountabilityOpen(false)}
+                aria-label="Answer later"
+                className="rounded-lg p-2 text-secondary-theme hover:bg-card-hover"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-2">
+              {MISSED_REASONS.map((reason) => (
+                <label key={reason.value} className="flex cursor-pointer items-center gap-2 rounded-lg border border-theme p-2.5 text-sm hover:bg-card-hover">
+                  <input
+                    type="radio"
+                    name="missed-task-reason"
+                    value={reason.value}
+                    checked={missedReason === reason.value}
+                    onChange={() => setMissedReason(reason.value)}
+                  />
+                  {reason.label}
+                </label>
+              ))}
+            </div>
+            <label className="mt-3 block text-xs font-medium text-secondary-theme">
+              Optional explanation
+              <textarea
+                rows={3}
+                value={missedExplanation}
+                onChange={(event) => setMissedExplanation(event.target.value)}
+                className="mt-1 w-full resize-y rounded-xl border border-theme bg-input-theme p-3 text-sm text-primary-theme"
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAccountabilityOpen(false)}
+                className="rounded-xl px-4 py-2 text-sm font-medium text-secondary-theme hover:bg-card-hover"
+              >
+                Later
+              </button>
+              <button type="submit" className="rounded-xl bg-accent-theme px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover">
+                Save &amp; continue
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

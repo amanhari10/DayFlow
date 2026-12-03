@@ -2,6 +2,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { requireSupabaseClient, supabaseClient } from './supabase';
+import { unsubscribeFromTaskPushNotifications } from '../tasks/pushNotifications';
 
 export type AccountGender = 'woman' | 'man' | 'non_binary' | 'self_describe' | 'prefer_not_to_say';
 
@@ -172,9 +173,20 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, []);
 
   const signOut = useCallback(async () => {
+    let pushCleanupError: unknown;
+    try {
+      await unsubscribeFromTaskPushNotifications();
+    } catch (error) {
+      pushCleanupError = error;
+      console.error('Unable to fully remove this browser from DayFlow push notifications:', error);
+    }
+
     const { error } = await requireSupabaseClient().auth.signOut();
 
     if (error) throw error;
+    if (pushCleanupError) {
+      throw new Error('You are signed out, but this browser’s push subscription could not be fully removed.');
+    }
   }, []);
 
   const sendPasswordReset = useCallback(async (email: string) => {

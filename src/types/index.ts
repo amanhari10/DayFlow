@@ -6,6 +6,22 @@
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskStatus = 'todo' | 'in_progress' | 'completed';
 export type RecurrencePattern = 'none' | 'daily' | 'weekly' | 'monthly' | 'weekdays' | 'yearly';
+export type TaskReminderMode = 'none' | 'reminder' | 'alarm' | 'both';
+export type MissedTaskReason =
+  | 'unexpected_work'
+  | 'forgot'
+  | 'not_enough_time'
+  | 'more_difficult'
+  | 'no_longer_needed'
+  | 'other';
+
+export interface TaskAccountability {
+  originalDeadlineAt: string;
+  missedAt: string;
+  reason: MissedTaskReason;
+  explanation?: string;
+  submittedAt: string;
+}
 
 export interface Subtask {
   id: string;
@@ -27,6 +43,11 @@ export interface Task {
   notes?: string;
   recurrence: RecurrencePattern;
   reminder: boolean;
+  reminderMode?: TaskReminderMode;
+  reminderMinutesBefore?: 5 | 15 | 30 | 60;
+  dueTimezone?: string;
+  deadlineAt?: string;
+  accountability?: TaskAccountability;
   createdAt: string;
   completedAt?: string;
   isDemo?: boolean;

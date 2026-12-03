@@ -42,6 +42,7 @@ import { formatCurrency } from '../utils/currency';
 import { DayFlowQuote, getNextQuote } from '../data/quotes';
 import { QuickLinksPanel } from '../components/QuickLinksPanel';
 import { formatShortcut } from '../utils/shortcuts';
+import { getEffectiveTaskPriority, isTaskOverdue } from '../tasks/taskReminders';
 
 const DEFAULT_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'todayTasks', label: "Today's Tasks", visible: true, order: 0, size: 'wide' },
@@ -97,6 +98,12 @@ export const MyDayView: React.FC = () => {
     updateSettings,
   } = useApp();
 
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const now = useMemo(() => new Date(clock), [clock]);
   const todayStr = getTodayDateString();
   const quickAddShortcut = formatShortcut('N', true);
   const [scratchpadText, setScratchpadText] = useState('');
@@ -130,21 +137,22 @@ export const MyDayView: React.FC = () => {
       .filter((t) => t.dueDate === todayStr)
       .sort((a, b) => {
         const completionOrder = Number(a.status === 'completed') - Number(b.status === 'completed');
-        return completionOrder || priorityWeight[b.priority] - priorityWeight[a.priority];
+        return completionOrder
+          || priorityWeight[getEffectiveTaskPriority(b, now)] - priorityWeight[getEffectiveTaskPriority(a, now)];
       });
-  }, [tasks, todayStr]);
+  }, [tasks, todayStr, now]);
 
   const completedTodayTasks = useMemo(() => {
     return todayTasks.filter((t) => t.status === 'completed');
   }, [todayTasks]);
 
   const overdueTasks = useMemo(() => {
-    return tasks.filter((t) => t.status !== 'completed' && t.dueDate < todayStr);
-  }, [tasks, todayStr]);
+    return tasks.filter((t) => isTaskOverdue(t, now));
+  }, [tasks, now]);
 
   const moveOverdueTaskToToday = async (task: Task) => {
     try {
-      await updateTask({ ...task, dueDate: todayStr });
+      await updateTask({ ...task, dueDate: todayStr, dueTime: undefined });
       setOverdueActionError('');
     } catch (error) {
       console.error('Unable to move overdue task to today:', error);
@@ -442,17 +450,23 @@ export const MyDayView: React.FC = () => {
                         >
                           {task.title}
                         </span>
+                        {isTaskOverdue(task, now) && (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-rose-500" aria-label="Overdue">
+                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                            Overdue
+                          </span>
+                        )}
                       </div>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase shrink-0 ${
-                          task.priority === 'urgent'
+                          getEffectiveTaskPriority(task, now) === 'urgent'
                             ? 'bg-rose-500/10 text-rose-500'
-                            : task.priority === 'high'
+                            : getEffectiveTaskPriority(task, now) === 'high'
                             ? 'bg-orange-500/10 text-orange-500'
                             : 'bg-card-hover text-secondary-theme'
                         }`}
                       >
-                        {task.priority}
+                        {getEffectiveTaskPriority(task, now)}
                       </span>
                     </div>
                   ))}

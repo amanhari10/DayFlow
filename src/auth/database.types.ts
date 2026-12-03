@@ -106,6 +106,104 @@ export interface Database {
         };
         Relationships: [];
       };
+      dayflow_push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      dayflow_task_notification_jobs: {
+        Row: {
+          id: string;
+          owner_id: string;
+          task_id: string;
+          notification_type: string;
+          due_at: string;
+          deadline_at: string;
+          task_title: string;
+          reminder_minutes: number | null;
+          status: string;
+          attempts: number;
+          locked_at: string | null;
+          sent_at: string | null;
+          last_error: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          task_id: string;
+          notification_type: string;
+          due_at: string;
+          deadline_at: string;
+          task_title: string;
+          reminder_minutes?: number | null;
+          status?: string;
+          attempts?: number;
+          locked_at?: string | null;
+          sent_at?: string | null;
+          last_error?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          status?: string;
+          due_at?: string;
+          task_title?: string;
+          reminder_minutes?: number | null;
+          attempts?: number;
+          locked_at?: string | null;
+          sent_at?: string | null;
+          last_error?: string | null;
+        };
+        Relationships: [];
+      };
+      dayflow_task_notification_deliveries: {
+        Row: {
+          job_id: string;
+          subscription_id: string;
+          status: string;
+          attempts: number;
+          last_error: string | null;
+          delivered_at: string | null;
+        };
+        Insert: {
+          job_id: string;
+          subscription_id: string;
+          status?: string;
+          attempts?: number;
+          last_error?: string | null;
+          delivered_at?: string | null;
+        };
+        Update: {
+          status?: string;
+          attempts?: number;
+          last_error?: string | null;
+          delivered_at?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -130,6 +228,20 @@ export interface Database {
           p_data: Json;
         };
         Returns: Json;
+      };
+      claim_dayflow_task_notification_jobs: {
+        Args: { p_limit?: number };
+        Returns: Array<{
+          id: string;
+          owner_id: string;
+          task_id: string;
+          notification_type: string;
+          due_at: string;
+          deadline_at: string;
+          task_title: string;
+          reminder_minutes: number | null;
+          attempts: number;
+        }>;
       };
     };
     Enums: Record<string, never>;

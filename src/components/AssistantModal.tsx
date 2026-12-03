@@ -155,7 +155,8 @@ export const AssistantModal: React.FC<AssistantModalProps> = ({ isOpen, onClose 
             tags: [],
             subtasks: [],
             recurrence: 'none',
-            reminder: true,
+            reminder: false,
+            reminderMode: 'none',
           });
           break;
         case 'event':

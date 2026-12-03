@@ -26,6 +26,7 @@ import { useApp } from '../context/AppContext';
 import { Task, Priority, TaskStatus } from '../types';
 import { getTodayDateString, formatReadableDate, formatTime12h } from '../utils/helpers';
 import { subscribeToQuickAction } from '../utils/shortcuts';
+import { getEffectiveTaskPriority, isTaskOverdue } from '../tasks/taskReminders';
 
 type TaskTab = 'all' | 'today' | 'upcoming' | 'overdue' | 'completed' | 'kanban';
 
@@ -44,6 +45,12 @@ export const TasksView: React.FC = () => {
     [openQuickAddWithTab]
   );
 
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const now = useMemo(() => new Date(clock), [clock]);
   const todayStr = getTodayDateString();
 
   const [activeTab, setActiveTab] = useState<TaskTab>('today');
@@ -71,10 +78,10 @@ export const TasksView: React.FC = () => {
       all: tasks.length,
       today: tasks.filter((t) => t.dueDate === todayStr).length,
       upcoming: tasks.filter((t) => t.status !== 'completed' && t.dueDate > todayStr).length,
-      overdue: tasks.filter((t) => t.status !== 'completed' && t.dueDate < todayStr).length,
+      overdue: tasks.filter((t) => isTaskOverdue(t, now)).length,
       completed: tasks.filter((t) => t.status === 'completed').length,
     };
-  }, [tasks, todayStr]);
+  }, [tasks, todayStr, now]);
 
   // Priority weighting for sorting
   const priorityWeight: Record<Priority, number> = {
@@ -90,7 +97,7 @@ export const TasksView: React.FC = () => {
       // Tab filter
       if (activeTab === 'today' && t.dueDate !== todayStr) return false;
       if (activeTab === 'upcoming' && (t.status === 'completed' || t.dueDate <= todayStr)) return false;
-      if (activeTab === 'overdue' && (t.status === 'completed' || t.dueDate >= todayStr)) return false;
+      if (activeTab === 'overdue' && !isTaskOverdue(t, now)) return false;
       if (activeTab === 'completed' && t.status !== 'completed') return false;
 
       // Search query
@@ -103,7 +110,7 @@ export const TasksView: React.FC = () => {
       }
 
       // Priority filter
-      if (selectedPriority !== 'all' && t.priority !== selectedPriority) return false;
+      if (selectedPriority !== 'all' && getEffectiveTaskPriority(t, now) !== selectedPriority) return false;
 
       // Category filter
       if (selectedCategory !== 'all' && t.category !== selectedCategory) return false;
@@ -117,7 +124,7 @@ export const TasksView: React.FC = () => {
       if (sortBy === 'dueDate') {
         comparison = a.dueDate.localeCompare(b.dueDate);
       } else if (sortBy === 'priority') {
-        comparison = priorityWeight[a.priority] - priorityWeight[b.priority];
+        comparison = priorityWeight[getEffectiveTaskPriority(a, now)] - priorityWeight[getEffectiveTaskPriority(b, now)];
       } else if (sortBy === 'createdAt') {
         comparison = a.createdAt.localeCompare(b.createdAt);
       } else if (sortBy === 'title') {
@@ -126,16 +133,17 @@ export const TasksView: React.FC = () => {
 
       return sortOrder === 'asc' ? comparison : -comparison;
     });
-  }, [tasks, activeTab, todayStr, searchQuery, selectedPriority, selectedCategory, sortBy, sortOrder]);
+  }, [tasks, activeTab, todayStr, searchQuery, selectedPriority, selectedCategory, sortBy, sortOrder, now]);
 
   // Kanban columns grouping
   const kanbanColumns = useMemo(() => {
-    const sortByPriority = (a: Task, b: Task) => priorityWeight[b.priority] - priorityWeight[a.priority];
+    const sortByPriority = (a: Task, b: Task) =>
+      priorityWeight[getEffectiveTaskPriority(b, now)] - priorityWeight[getEffectiveTaskPriority(a, now)];
     const todo = tasks.filter((t) => t.status === 'todo').sort(sortByPriority);
     const inProgress = tasks.filter((t) => t.status === 'in_progress').sort(sortByPriority);
     const completed = tasks.filter((t) => t.status === 'completed').sort(sortByPriority);
     return { todo, inProgress, completed };
-  }, [tasks]);
+  }, [tasks, now]);
 
   const handleTaskDragStart = (event: React.DragEvent<HTMLDivElement>, taskId: string) => {
     event.dataTransfer.setData('text/plain', taskId);
@@ -336,7 +344,7 @@ export const TasksView: React.FC = () => {
             <div className="divide-y divide-theme">
               {filteredTasks.map((t) => {
                 const isCompleted = t.status === 'completed';
-                const isOverdue = !isCompleted && t.dueDate < todayStr;
+                const isOverdue = isTaskOverdue(t, now);
                 const completedSubtasks = t.subtasks.filter((s) => s.completed).length;
 
                 return (
@@ -373,7 +381,7 @@ export const TasksView: React.FC = () => {
                           >
                             {t.title}
                           </p>
-                          {getPriorityBadge(t.priority)}
+                          {getPriorityBadge(getEffectiveTaskPriority(t, now))}
                           {isOverdue && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-500 border border-rose-500/30 flex items-center gap-1">
                               <AlertTriangle className="w-3 h-3" /> Overdue
@@ -505,7 +513,7 @@ export const TasksView: React.FC = () => {
                     >
                       {t.title}
                     </span>
-                    {getPriorityBadge(t.priority)}
+                    {getPriorityBadge(getEffectiveTaskPriority(t, now))}
                   </div>
 
                   <div className="flex items-center justify-between mt-3 pt-2 border-t border-subtle-theme text-[11px] text-secondary-theme">
@@ -563,7 +571,7 @@ export const TasksView: React.FC = () => {
                     >
                       {t.title}
                     </span>
-                    {getPriorityBadge(t.priority)}
+                    {getPriorityBadge(getEffectiveTaskPriority(t, now))}
                   </div>
 
                   <div className="flex items-center justify-between mt-3 pt-2 border-t border-subtle-theme text-[11px] text-secondary-theme">

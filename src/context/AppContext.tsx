@@ -66,6 +66,8 @@ import {
   saveStreakActivity,
 } from '../streaks/streakService';
 import type { StreakActivityType, StreakSnapshot } from '../streaks/streakService';
+import { prepareTaskDeadline } from '../tasks/taskReminders';
+import { subscribeToTaskPushNotifications } from '../tasks/pushNotifications';
 
 const QUICK_ACTION_TARGETS: Partial<Record<ActiveView, QuickActionTarget>> = {
   timeline: 'timeline',
@@ -419,6 +421,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem('dayflow_active_view', activeView);
     } catch {}
   }, [activeView]);
+
+  useEffect(() => {
+    if (isLoading || !user?.id) return;
+    const params = new URLSearchParams(window.location.search);
+    const taskId = params.get('taskId');
+    if (!taskId) return;
+    const task = tasks.find((item) => item.id === taskId);
+    if (!task) return;
+
+    setActiveView('tasks');
+    setEditingTask(task);
+    params.delete('taskId');
+    params.delete('accountability');
+    params.delete('view');
+    const query = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+    );
+  }, [isLoading, tasks, user?.id]);
 
   useEffect(() => {
     try {
@@ -1039,18 +1062,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const createDueReminders = () => {
       const today = getTodayDateString();
       const dueReminders: AppNotification[] = [
-        ...tasks
-          .filter((task) => task.reminder && task.status !== 'completed' && task.dueDate === today)
-          .map((task) => ({
-            id: `task-reminder:${task.id}:${task.dueDate}`,
-            title: 'Task due today',
-            message: task.title,
-            type: 'task' as const,
-            timestamp: new Date().toISOString(),
-            read: false,
-            linkView: 'tasks' as const,
-            entityId: task.id,
-          })),
         ...events
           .filter((event) => event.reminder && event.date === today)
           .map((event) => ({
@@ -1116,7 +1127,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     createDueReminders();
     const interval = window.setInterval(createDueReminders, 60_000);
     return () => window.clearInterval(interval);
-  }, [isLoading, tasks, events, birthdays, notifications, settings.browserNotifications]);
+  }, [isLoading, events, birthdays, notifications, settings.browserNotifications]);
 
   // Ambient sound controller
   useEffect(() => {
@@ -1284,11 +1295,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Base Tasks CRUD
   const addTask = useCallback(async (taskData: Omit<Task, 'id' | 'createdAt'>): Promise<Task> => {
-    const newTask: Task = {
+    const newTask: Task = prepareTaskDeadline({
       ...taskData,
       id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       createdAt: new Date().toISOString(),
-    };
+    });
     await db.put(STORES.TASKS, newTask);
     setTasks((prev) => [newTask, ...prev]);
     return newTask;
@@ -1297,9 +1308,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateTask = useCallback(async (updated: Task): Promise<void> => {
     const existing = tasks.find((task) => task.id === updated.id);
     const becameCompleted = Boolean(existing && existing.status !== 'completed' && updated.status === 'completed');
+    const withDeadline = prepareTaskDeadline(updated);
     const toSave = becameCompleted
-      ? { ...updated, completedAt: new Date().toISOString() }
-      : updated;
+      ? { ...withDeadline, completedAt: new Date().toISOString() }
+      : withDeadline;
 
     if (becameCompleted) {
       await persistStreakActivity('task', STORES.TASKS, toSave);
@@ -1325,33 +1337,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status: isNowCompleted ? 'completed' : 'todo',
         completedAt: isNowCompleted ? new Date().toISOString() : undefined,
       };
+      const taskWithDeadline = target.deadlineAt ? updated : prepareTaskDeadline(updated);
 
       if (isNowCompleted) {
-        await persistStreakActivity('task', STORES.TASKS, updated);
+        await persistStreakActivity('task', STORES.TASKS, taskWithDeadline);
       } else {
-        await db.put(STORES.TASKS, updated);
+        await db.put(STORES.TASKS, taskWithDeadline);
       }
 
       if (isNowCompleted) {
         triggerCelebration();
         if (target.recurrence && target.recurrence !== 'none') {
           const nextDueDate = getNextRecurringDate(target.dueDate, target.recurrence);
-          const nextTask: Task = {
+          const nextTask: Task = prepareTaskDeadline({
             ...target,
             id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             dueDate: nextDueDate,
+            deadlineAt: undefined,
             status: 'todo',
             completedAt: undefined,
             createdAt: new Date().toISOString(),
             subtasks: target.subtasks.map((s) => ({ ...s, completed: false })),
-          };
+          });
           await db.put(STORES.TASKS, nextTask);
-          setTasks((prev) => [nextTask, ...prev.map((t) => (t.id === id ? updated : t))]);
+          setTasks((prev) => [nextTask, ...prev.map((t) => (t.id === id ? taskWithDeadline : t))]);
           return;
         }
       }
 
-      setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
+      setTasks((prev) => prev.map((t) => (t.id === id ? taskWithDeadline : t)));
     },
     [tasks, persistStreakActivity]
   );
@@ -1366,13 +1380,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status,
         completedAt: status === 'completed' ? new Date().toISOString() : undefined,
       };
+      const taskWithDeadline = target.deadlineAt ? updated : prepareTaskDeadline(updated);
       if (becameCompleted) {
-        await persistStreakActivity('task', STORES.TASKS, updated);
+        await persistStreakActivity('task', STORES.TASKS, taskWithDeadline);
       } else {
-        await db.put(STORES.TASKS, updated);
+        await db.put(STORES.TASKS, taskWithDeadline);
       }
       if (status === 'completed') triggerCelebration();
-      setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
+      setTasks((prev) => prev.map((t) => (t.id === id ? taskWithDeadline : t)));
     },
     [tasks, persistStreakActivity]
   );
@@ -1922,14 +1937,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const requestNotificationPermission = useCallback(async (): Promise<boolean> => {
     if (!('Notification' in window)) return false;
-    try {
-      const permission = await Notification.requestPermission();
-      const granted = permission === 'granted';
-      await updateSettings({ browserNotifications: granted });
-      return granted;
-    } catch {
-      return false;
-    }
+    const permission = Notification.permission === 'default'
+      ? await Notification.requestPermission()
+      : Notification.permission;
+    const granted = permission === 'granted';
+    await updateSettings({ browserNotifications: granted });
+    if (granted) await subscribeToTaskPushNotifications();
+    return granted;
   }, [updateSettings]);
 
   // Demo data and Backup operations

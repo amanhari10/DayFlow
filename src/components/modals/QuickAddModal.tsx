@@ -80,7 +80,8 @@ export const QuickAddModal: React.FC = () => {
       tags: [],
       subtasks: [],
       recurrence: 'none',
-      reminder: true,
+      reminder: false,
+      reminderMode: 'none',
     });
     setTaskTitle('');
     handleClose();

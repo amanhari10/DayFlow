@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Bell, Check, Trash2, X, AlertTriangle, Calendar, Gift, Clock, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { getTodayDateString, calculateBirthdayInfo, formatReadableDate } from '../utils/helpers';
+import { isTaskOverdue } from '../tasks/taskReminders';
 
 interface NotificationPanelProps {
   isOpen: boolean;
@@ -25,14 +26,23 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, on
     settings,
     requestNotificationPermission,
     setActiveView,
+    setEditingTask,
   } = useApp();
+  const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [pushSetupMessage, setPushSetupMessage] = useState<string | null>(null);
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [isOpen]);
 
   const todayStr = getTodayDateString();
 
   // Compute live contextual alert reminders in addition to logged notifications
   const overdueTasks = useMemo(() => {
-    return tasks.filter((t) => t.status !== 'completed' && t.dueDate < todayStr);
-  }, [tasks, todayStr]);
+    return tasks.filter((t) => isTaskOverdue(t, new Date(clock)));
+  }, [tasks, clock]);
 
   const todayTasks = useMemo(() => {
     return tasks.filter((t) => t.status !== 'completed' && t.dueDate === todayStr);
@@ -78,14 +88,54 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, on
               <ShieldCheck className="w-4 h-4" /> Enable Web Notifications
             </div>
             <p className="text-secondary-theme leading-relaxed">
-              Receive alerts for task deadlines, upcoming events, and birthdays while DayFlow is open in your browser.
+              Enable browser notifications. Background task alerts also require the Supabase push setup described in README.
             </p>
             <button
-              onClick={requestNotificationPermission}
+              onClick={() => {
+                setPermissionError(null);
+                void requestNotificationPermission().then((granted) => {
+                  if (!granted) setPermissionError('Notifications were not enabled. Check this browser’s notification permission.');
+                }).catch((error: unknown) => {
+                  console.error('Unable to enable DayFlow notifications:', error);
+                  setPermissionError(error instanceof Error ? error.message : 'Notifications could not be enabled.');
+                });
+              }}
               className="self-start px-3 py-1 rounded-lg bg-accent-theme text-white font-medium hover:bg-accent-hover transition-colors"
             >
               Grant Permission
             </button>
+            {permissionError && <p className="text-xs text-rose-500" role="alert">{permissionError}</p>}
+          </div>
+        )}
+        {settings.browserNotifications && !import.meta.env.VITE_VAPID_PUBLIC_KEY && (
+          <p role="status" className="mx-4 mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-secondary-theme">
+            Browser notifications are enabled. Background task delivery is not configured for this build.
+          </p>
+        )}
+        {settings.browserNotifications && import.meta.env.VITE_VAPID_PUBLIC_KEY && (
+          <div className="mx-4 mt-3 rounded-xl border border-theme bg-secondary-theme/50 p-3 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-secondary-theme">
+                Set up background task alerts for this browser.
+              </p>
+              <button
+                onClick={() => {
+                  setPushSetupMessage(null);
+                  void requestNotificationPermission().then((ready) => {
+                    setPushSetupMessage(ready
+                      ? 'Background task alerts are enabled on this browser.'
+                      : 'Background task alerts are not supported by this browser.');
+                  }).catch((error: unknown) => {
+                    console.error('Unable to set up background task alerts:', error);
+                    setPushSetupMessage(error instanceof Error ? error.message : 'Background task alerts could not be enabled.');
+                  });
+                }}
+                className="shrink-0 rounded-lg bg-accent-theme px-3 py-1.5 font-medium text-white hover:bg-accent-hover"
+              >
+                Enable on this browser
+              </button>
+            </div>
+            {pushSetupMessage && <p role="status" className="mt-2 text-secondary-theme">{pushSetupMessage}</p>}
           </div>
         )}
 
@@ -116,6 +166,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, on
             <div
               onClick={() => {
                 setActiveView('tasks');
+                if (overdueTasks[0]) setEditingTask(overdueTasks[0]);
                 onClose();
               }}
               className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 cursor-pointer hover:bg-rose-500/15 transition-colors"
@@ -218,6 +269,10 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, on
                         onClick={() => {
                           if (!n.read) void markNotificationRead(n.id);
                           if (n.linkView) setActiveView(n.linkView);
+                          if (n.type === 'task' && n.entityId) {
+                            const task = tasks.find((item) => item.id === n.entityId);
+                            if (task) setEditingTask(task);
+                          }
                           onClose();
                         }}
                         className="min-w-0 text-left flex-1"

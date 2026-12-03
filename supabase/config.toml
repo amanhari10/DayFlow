@@ -1,0 +1,2 @@
+[functions.process-task-notifications]
+verify_jwt = false

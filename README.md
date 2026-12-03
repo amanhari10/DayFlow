@@ -15,7 +15,7 @@ Existing IndexedDB and localStorage data is not automatically uploaded or delete
 The app does not create or deploy a Supabase project for you.
 
 1. Create a Supabase project.
-2. In the Supabase SQL Editor, run [`supabase/migrations/20261120000000_dayflow_auth.sql`](./supabase/migrations/20261120000000_dayflow_auth.sql), [`supabase/migrations/20261124000000_retry_safe_dayflow_migration.sql`](./supabase/migrations/20261124000000_retry_safe_dayflow_migration.sql), [`supabase/migrations/20261129000000_dayflow_realtime.sql`](./supabase/migrations/20261129000000_dayflow_realtime.sql), and [`supabase/migrations/20261130000000_dayflow_streaks.sql`](./supabase/migrations/20261130000000_dayflow_streaks.sql), in order. The first creates the profile and record tables, signup trigger, per-user RLS policies, and import/restore functions. The second makes the import RPC safe to retry without overwriting existing records. The third enables record change events for Realtime and keeps row update timestamps current. The fourth adds server-managed streak state and activity records, authenticated streak RPCs, and Realtime publication.
+2. In the Supabase SQL Editor, run [`supabase/migrations/20261120000000_dayflow_auth.sql`](./supabase/migrations/20261120000000_dayflow_auth.sql), [`supabase/migrations/20261124000000_retry_safe_dayflow_migration.sql`](./supabase/migrations/20261124000000_retry_safe_dayflow_migration.sql), [`supabase/migrations/20261129000000_dayflow_realtime.sql`](./supabase/migrations/20261129000000_dayflow_realtime.sql), [`supabase/migrations/20261130000000_dayflow_streaks.sql`](./supabase/migrations/20261130000000_dayflow_streaks.sql), and [`supabase/migrations/20261204000000_dayflow_task_reminders.sql`](./supabase/migrations/20261204000000_dayflow_task_reminders.sql), in order. The first creates the profile and record tables, signup trigger, per-user RLS policies, and import/restore functions. The second makes the import RPC safe to retry without overwriting existing records. The third enables record change events for Realtime and keeps row update timestamps current. The fourth adds server-managed streak state and activity records, authenticated streak RPCs, and Realtime publication. The fifth adds task notification jobs, RLS-protected per-device Web Push subscriptions, a deduplicated delivery ledger, and server-only job-claiming.
 3. In Supabase Authentication settings, enable email confirmations and allow the app origin as the Site URL and redirect URL (for local use, `http://localhost:3000`).
 4. Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the project's URL and publishable/anon key. These browser values are public; never put the service-role key in `.env`, source code, or any `VITE_` variable.
 5. Start DayFlow as described below. Without these values, the app displays a setup screen and does not load account data.
@@ -23,6 +23,79 @@ The app does not create or deploy a Supabase project for you.
 Imports are sent in batches of 500 records (the SQL function's per-request limit is 5,000). DayFlow verifies that every local record key exists under the signed-in user before marking migration complete. A failed or interrupted import can be retried without overwriting existing remote records, and it never deletes the browser copy. Individual attachment-heavy records can still exceed Supabase's request-size limit; such errors are displayed so the issue can be addressed before retrying.
 
 The header streak control opens a compact weekly popover with a Golden Comet Star identity for active, freeze-protected, and broken streak states; milestones add cosmetic visual treatments only. Streaks are not a dashboard widget. Each streak state starts with three freezes. Streak and freeze calculations run in authenticated database functions and synchronize through Supabase Realtime. Missed local calendar dates are processed on the next signed-in app open or meaningful activity; no scheduled job is required. The browser's IANA timezone is used to determine calendar dates, including daylight-saving changes.
+
+### Smart task reminders and overdue accountability
+
+Task reminders are optional and default to **No notification** for new tasks. Existing tasks keep their saved reminder choice; legacy `reminder: true` tasks appear as a reminder when edited. Reminder, alarm, and combined modes support 5, 15, 30, or 60 minutes before the deadline. The task's local IANA timezone and computed absolute deadline are saved in the existing task record, so the existing record RLS and Realtime synchronization carry reminder preferences and accountability between signed-in devices. Effective priority escalates only while overdue and does not overwrite the user's selected priority.
+
+The browser permission prompt is only requested from **Notifications & Reminders → Grant Permission**. An opted-in browser stores its own push subscription under the signed-in user's RLS policy. At delivery time, each enabled device receives one notification; notification tags and a server-side per-device delivery ledger reduce duplicate delivery. Completed, deleted, and rescheduled tasks cancel pending jobs. Browser/OS settings decide whether a sound or vibration is played; DayFlow does not continuously ring or guarantee sound.
+
+Background delivery is **not active until configured**. Apply the migration above, configure VAPID and cron, deploy the Edge Function, and build the app with its public VAPID key:
+
+1. Generate a VAPID key pair in PowerShell with Node.js. Keep the private key only for the Supabase secret step:
+
+   ```powershell
+   node -e "const c=require('node:crypto');const k=c.generateKeyPairSync('ec',{namedCurve:'prime256v1'});const p=k.publicKey.export({format:'jwk'}),d=k.privateKey.export({format:'jwk'});console.log(JSON.stringify({publicKey:Buffer.concat([Buffer.from([4]),Buffer.from(p.x,'base64url'),Buffer.from(p.y,'base64url')]).toString('base64url'),privateKey:d.d},null,2))"
+   ```
+
+2. Generate a separate random cron token:
+
+   ```powershell
+   node -p "require('node:crypto').randomBytes(32).toString('hex')"
+   ```
+
+   Do not commit either private value. Configure `VITE_VAPID_PUBLIC_KEY` with only the generated public key in the local/hosting build environment, then rebuild/redeploy the frontend.
+
+3. From the repository root, set Edge Function secrets and deploy the worker. Use the same random cron token here and in the database Vault step below. Replace the VAPID subject with a contact address you control:
+
+   ```powershell
+   supabase secrets set DAYFLOW_CRON_SECRET="<random-cron-token>" VAPID_PUBLIC_KEY="<vapid-public-key>" VAPID_PRIVATE_KEY="<vapid-private-key>" VAPID_SUBJECT="mailto:you@example.com"
+   supabase functions deploy process-task-notifications
+   ```
+
+   Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Do not copy the service-role key into the browser or a `VITE_` variable. The function disables gateway JWT verification but checks the separate 256-bit cron token on every request.
+
+4. In the Supabase SQL Editor, enable the scheduler, HTTP, and Vault extensions if they are not already enabled. Store the same random cron token as a Vault secret (replace the placeholder and keep the query private):
+
+   ```sql
+   create extension if not exists pg_cron with schema pg_catalog;
+   create extension if not exists pg_net with schema extensions;
+   create extension if not exists supabase_vault with schema vault;
+
+   select vault.create_secret(
+     '<same-random-cron-token>',
+     'dayflow_reminder_cron_secret',
+     'Authentication for the DayFlow task notification cron job'
+   );
+   ```
+
+5. Schedule the worker once per minute. Replace `<project-ref>` with the Supabase project reference. If rerunning this setup, the first statement removes any existing job with the same name:
+
+   ```sql
+   select cron.unschedule(jobid)
+   from cron.job
+   where jobname = 'dayflow-task-notifications';
+
+   select cron.schedule(
+     'dayflow-task-notifications',
+     '* * * * *',
+     $$
+     select net.http_post(
+       url := 'https://<project-ref>.supabase.co/functions/v1/process-task-notifications',
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'x-dayflow-cron-secret',
+         (select decrypted_secret
+          from vault.decrypted_secrets
+          where name = 'dayflow_reminder_cron_secret')
+       ),
+       body := '{}'::jsonb
+     );
+     $$
+   );
+   ```
+
+This job runs independently of browser timers, uses the stored timezone-aware deadline (including DST changes), and claims work with row locks. A push provider/device may still delay or suppress delivery, and the OS controls alert sound. Without the migration, Edge secrets, VAPID public key, and cron job, task settings still save and overdue state/priority display locally, but background reminders and alarms are not delivered.
 
 Password reset uses Supabase email links. Configure the same app origin as an allowed redirect URL. Supabase email delivery limits and SMTP configuration depend on your project.
 
