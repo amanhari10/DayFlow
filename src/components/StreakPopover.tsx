@@ -69,9 +69,21 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const previousStreakRef = useRef<StreakSnapshot | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [position, setPosition] = useState<PopoverPosition | null>(null);
   const [celebration, setCelebration] = useState<Celebration | null>(null);
+
+  const closePopover = () => {
+    setOpen(false);
+    setIsClosing(true);
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      setIsClosing(false);
+      closeTimerRef.current = null;
+    }, 150);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -82,7 +94,7 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
 
       const mobile = window.innerWidth < 640;
       const width = Math.min(384, Math.max(0, window.innerWidth - 24));
-      const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12));
+      const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
       const top = Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - 200));
       setPosition({
         top,
@@ -94,13 +106,13 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
 
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
-        setOpen(false);
+        closePopover();
       }
     };
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setOpen(false);
+        closePopover();
         triggerRef.current?.focus();
       }
     };
@@ -118,6 +130,10 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [open]);
+
+  useEffect(() => () => {
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!streak) {
@@ -183,7 +199,16 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        onClick={() => {
+          if (open) {
+            closePopover();
+          } else {
+            if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+            setIsClosing(false);
+            setOpen(true);
+          }
+        }}
         aria-label={`Streak: ${currentStreak} ${currentStreak === 1 ? 'day' : 'days'}. Open streak details`}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -195,7 +220,7 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
         <span>{currentStreak}</span>
       </button>
 
-      {open && position && (
+      {(open || isClosing) && position && (
         <div
           id="dayflow-streak-popover"
           role="dialog"
@@ -214,7 +239,7 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
             width: 'min(24rem, calc(100vw - 1.5rem))',
             maxHeight: position.maxHeight,
           }}
-          className={`z-[60] overflow-y-auto overscroll-contain rounded-2xl border border-theme bg-card-theme p-4 text-primary-theme shadow-elevated streak-popover-enter sm:p-5 ${position.mobile ? 'streak-popover-mobile' : ''}`}
+          className={`z-[60] overflow-y-auto overscroll-contain rounded-2xl border border-theme bg-card-theme p-4 text-primary-theme shadow-elevated sm:p-5 ${position.mobile ? 'streak-popover-mobile' : ''} ${isClosing ? 'streak-popover-exit' : 'streak-popover-enter'}`}
         >
           <div className="flex items-start gap-3">
             <StreakStar state={triggerStarState} size="hero" milestone={milestone} celebration={celebration} />
@@ -231,7 +256,7 @@ export const StreakPopover: React.FC<StreakPopoverProps> = ({ streak, loading, e
               </span>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={closePopover}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme sm:hidden"
                 aria-label="Close streak details"
               >
