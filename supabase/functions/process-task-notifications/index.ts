@@ -24,6 +24,7 @@ type TaskRecord = {
   reminder?: boolean;
   reminderMode?: 'none' | 'reminder' | 'alarm' | 'both';
   reminderMinutesBefore?: number;
+  isDemo?: boolean;
 };
 
 type SubscriptionRow = {
@@ -92,6 +93,7 @@ Deno.serve(async (request) => {
     const taskDeadline = task?.deadlineAt ? new Date(task.deadlineAt).getTime() : NaN;
     const expectedDeadline = new Date(job.deadline_at).getTime();
     const isCurrent = task
+      && task.isDemo !== true
       && task.status !== 'completed'
       && Number.isFinite(taskDeadline)
       && taskDeadline === expectedDeadline;

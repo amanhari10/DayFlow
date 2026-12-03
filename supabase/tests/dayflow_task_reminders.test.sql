@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(10);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -130,6 +130,30 @@ select is(
   ),
   0::bigint,
   'completing a task cancels all future notifications'
+);
+
+insert into public.dayflow_records (owner_id, store_name, record_id, data)
+values (
+  '00000000-0000-0000-0000-000000000201',
+  'tasks',
+  'demo-reminder-task',
+  jsonb_build_object(
+    'id', 'demo-reminder-task',
+    'title', 'Sample task',
+    'status', 'todo',
+    'dueTimezone', 'UTC',
+    'deadlineAt', to_char((clock_timestamp() + interval '2 hours') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'reminderMode', 'both',
+    'isDemo', true
+  )
+);
+select is(
+  (
+    select count(*) from public.dayflow_task_notification_jobs
+    where task_id = 'demo-reminder-task'
+  ),
+  0::bigint,
+  'sample demo tasks never queue push notifications'
 );
 
 set local role authenticated;

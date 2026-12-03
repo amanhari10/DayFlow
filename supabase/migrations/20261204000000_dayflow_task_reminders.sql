@@ -118,6 +118,10 @@ begin
       and task_id = task_identifier
       and status in ('pending', 'processing');
 
+  if task_data->>'isDemo' = 'true' then
+    return new;
+  end if;
+
   if coalesce(task_data->>'status', '') = 'completed'
     or coalesce(task_data->>'deadlineAt', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:' then
     return new;
