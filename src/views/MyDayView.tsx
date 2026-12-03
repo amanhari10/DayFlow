@@ -1014,6 +1014,7 @@ export const MyDayView: React.FC = () => {
             </div>
           </WidgetSlot>
         )}
+
       </div>
 
       {/* WIDGET MARKETPLACE CUSTOMIZATION MODAL */}

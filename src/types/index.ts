@@ -268,6 +268,7 @@ export interface ExpenseTransaction {
   type: 'expense' | 'income';
   category: 'Housing' | 'Food' | 'Transport' | 'Shopping' | 'Utilities' | 'Health' | 'Entertainment' | 'Income' | 'Other';
   date: string; // YYYY-MM-DD
+  createdAt?: string;
   paymentMethod?: string;
   isDemo?: boolean;
 }
