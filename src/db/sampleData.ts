@@ -59,6 +59,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   timeFormat: '12h',
   dateFormat: 'YYYY-MM-DD',
   currency: 'USD',
+  dashboardMode: 'lite',
   sidebarSections: {
     productivity: true,
     lifeRelationships: true,

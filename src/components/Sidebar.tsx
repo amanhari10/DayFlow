@@ -91,6 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
   const todayTasksCount = useMemo(() => {
     return tasks.filter((t) => t.status !== 'completed' && t.dueDate === todayStr).length;
   }, [tasks, todayStr]);
+  const isAdvancedDashboard = settings.dashboardMode === 'advanced';
 
   const overdueCount = useMemo(() => {
     return tasks.filter((t) => t.status !== 'completed' && t.dueDate < todayStr).length;
@@ -210,11 +211,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     (item) =>
       (!item.moduleKey || settings.enabledModules[item.moduleKey] !== false)
       && (item.id !== 'finances' || settings.sidebarSections.financeWealth !== false)
+      && (isAdvancedDashboard || item.id !== 'finances')
   );
-  const exploreSections = navSections.map((section) => ({
+  const exploreSections = isAdvancedDashboard ? navSections.map((section) => ({
     ...section,
     items: section.items.filter((item) => !primaryIds.includes(item.id)),
-  }));
+  })) : [];
   const itemsById = new Map([...visiblePrimaryItems, ...exploreSections.flatMap(getVisibleItems)].map((item) => [item.id, item]));
   const activeViewIsExploreItem = exploreSections.some((section) =>
     section.items.some((item) => item.id === activeView)
@@ -378,24 +380,26 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
             </section>
           )}
           {visiblePrimaryItems.map(renderNavItem)}
-          <section className="space-y-1">
-            <button
-              type="button"
-              onClick={() => setExploreOpen((open) => !open)}
-              aria-expanded={exploreOpen}
-              title={isCollapsed ? 'Explore' : undefined}
-              className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme sm:text-sm ${
-                isCollapsed ? 'justify-center px-0' : ''
-              }`}
-            >
-              <Compass className="h-4 w-4 shrink-0" />
-              {!isCollapsed && <span className="flex-1 text-left">Explore</span>}
-              {!isCollapsed && (
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${exploreOpen ? '' : '-rotate-90'}`} />
-              )}
-            </button>
-          </section>
-          {exploreOpen && exploreSections.map((section) => {
+          {isAdvancedDashboard && (
+            <section className="space-y-1">
+              <button
+                type="button"
+                onClick={() => setExploreOpen((open) => !open)}
+                aria-expanded={exploreOpen}
+                title={isCollapsed ? 'Explore' : undefined}
+                className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme sm:text-sm ${
+                  isCollapsed ? 'justify-center px-0' : ''
+                }`}
+              >
+                <Compass className="h-4 w-4 shrink-0" />
+                {!isCollapsed && <span className="flex-1 text-left">Explore</span>}
+                {!isCollapsed && (
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${exploreOpen ? '' : '-rotate-90'}`} />
+                )}
+              </button>
+            </section>
+          )}
+          {isAdvancedDashboard && exploreOpen && exploreSections.map((section) => {
             if (section.visibilityKey && settings.sidebarSections[section.visibilityKey] === false) {
               return null;
             }

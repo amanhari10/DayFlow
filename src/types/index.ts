@@ -488,6 +488,7 @@ export interface ReviewRecord {
 // ---------------------------------------------------------------------------
 
 export type ThemeMode = 'light' | 'dark' | 'system';
+export type DashboardMode = 'lite' | 'advanced';
 export type WallpaperTheme =
   | 'midnight'
   | 'aurora'
@@ -609,6 +610,7 @@ export interface UserSettings {
   timeFormat: '12h' | '24h';
   dateFormat: 'YYYY-MM-DD' | 'MM/DD/YYYY' | 'DD/MM/YYYY';
   currency: CurrencyCode;
+  dashboardMode: DashboardMode;
   sidebarSections: SidebarSectionVisibility;
   defaultTaskPriority: Priority;
   defaultCalendarView: CalendarViewType;

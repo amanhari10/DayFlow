@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../db/sampleData';
 import { AuthProvider } from '../auth/AuthContext';
@@ -78,5 +78,16 @@ describe('SettingsView demo data controls', () => {
 
     screen.getByRole('button', { name: /Full wallpaper/ }).click();
     expect(mockUpdateSettings).toHaveBeenCalledWith({ wallpaperMode: 'full' });
+  });
+
+  it('saves the advanced dashboard preference', () => {
+    render(
+      <AuthProvider>
+        <SettingsView />
+      </AuthProvider>
+    );
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Advanced dashboard' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith({ dashboardMode: 'advanced' });
   });
 });

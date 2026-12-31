@@ -264,6 +264,26 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
+        <div className="flex items-start justify-between gap-4 rounded-xl border border-theme bg-secondary-theme p-4">
+          <div>
+            <label htmlFor="settings-advanced-dashboard" className="text-sm font-semibold text-primary-theme">
+              Advanced dashboard
+            </label>
+            <p className="mt-1 max-w-2xl text-xs text-secondary-theme">
+              Show Finance (Expenses) and the Explore navigation. Turn this off for the streamlined Lite dashboard; your modules and data are kept.
+            </p>
+          </div>
+          <input
+            id="settings-advanced-dashboard"
+            type="checkbox"
+            checked={settings.dashboardMode === 'advanced'}
+            onChange={(event) =>
+              void updateSettings({ dashboardMode: event.target.checked ? 'advanced' : 'lite' })
+            }
+            className="mt-1 h-4 w-4 shrink-0 accent-current"
+          />
+        </div>
+
         <div>
           <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
             <div>

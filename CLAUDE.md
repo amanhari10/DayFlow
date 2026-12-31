@@ -156,6 +156,10 @@ Read this first when the project folder is uploaded again. It records what the a
    - Refined the existing glass utilities with theme- and wallpaper-mode-aware transparency, 12px-class blur and saturation, specular edge highlights, inner reflections, ambient shadows, hover lift, and a deeper modal variant. Mobile blur is reduced and transitions respect reduced-motion preferences.
    - Updated the existing default Midnight wallpaper with static aurora-like color blooms; other selected wallpaper themes and the existing global wallpaper/settings persistence remain unchanged. No new wallpaper layer, table, or migration was added.
    - Extended the shared utilities across themed panels in every tab, including secondary surfaces and Calendar cells. Dialog surfaces reuse the elevated glass treatment; form controls remain opaque for readability.
+30. **Lite and Advanced dashboard modes**
+   - New installations use Lite mode, which hides the Finance navigation entry and Explore section without removing modules or data. Advanced mode restores both and their eligible pinned views.
+   - The Settings toggle persists `dashboardMode` through the existing user settings synchronization; no schema change or migration is required.
+   - Focused tests cover the Settings preference and sidebar visibility in both modes.
 
 ## Current dashboard widget IDs
 `todayTasks`, `dailyProgress`, `dailyQuote`, `upcomingEvents`, `upcomingBirthdays`, `habitOverview`, `goalProgress`, `budgetOverview`, `fitnessSummary`, `dailyChecklist`, `upcomingTrips`, `focusTimer`, `overdueTasks` (banner above the grid), `quickNotes`, `quickLinks`, `miniCalendar`, `studyProgress`, `weeklyOverview`.
@@ -163,6 +167,7 @@ Read this first when the project folder is uploaded again. It records what the a
 To add a new widget: add it to `DEFAULT_WIDGETS` and to the defaults in `sampleData.ts`, then render it in the MyDayView grid inside `{isWidgetVisible('id') && (<WidgetSlot order={getWidgetOrder('id')} wide={getWidgetSize('id') === 'wide'}> ... </WidgetSlot>)}`.
 
 ## Left to do / open items
+- Verify Lite/Advanced dashboard preference synchronization between authenticated devices on the configured Supabase project.
 - Remaining requested slices: refine the data-backed daily briefing, audit dashboard reset-to-default support, assess weekly productivity reporting, add record-specific opening for module search results, validate backup/restore safeguards, and review responsive UX. Dashboard arrangement and JSON/CSV backup already exist and should be inspected before extending.
 - Kanban dragging, Settings section visibility, currency display, quote refresh, and Markdown preview have been browser-checked.
 - Review the Liquid Glass appearance across all tabs in an authenticated session at desktop, tablet, and mobile sizes; the local preview showed the Supabase sign-in screen, so the glass surfaces have not yet been visually verified. Verify selected appearance settings across two authenticated devices on the configured Supabase project.
