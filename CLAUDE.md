@@ -155,7 +155,7 @@ Read this first when the project folder is uploaded again. It records what the a
 29. **Liquid Glass appearance refinement**
    - Refined the existing glass utilities with theme- and wallpaper-mode-aware transparency, 12px-class blur and saturation, specular edge highlights, inner reflections, ambient shadows, hover lift, and a deeper modal variant. Mobile blur is reduced and transitions respect reduced-motion preferences.
    - Updated the existing default Midnight wallpaper with static aurora-like color blooms; other selected wallpaper themes and the existing global wallpaper/settings persistence remain unchanged. No new wallpaper layer, table, or migration was added.
-   - Applied the treatment to the sidebar, header, and representative My Day, Calendar, Tasks, Notes, and Focus panels. Other views, record dialogs, controls, and inputs remain opaque/out of scope for this pass.
+   - Extended the shared utilities across themed panels in every tab, including secondary surfaces and Calendar cells. Dialog surfaces reuse the elevated glass treatment; form controls remain opaque for readability.
 
 ## Current dashboard widget IDs
 `todayTasks`, `dailyProgress`, `dailyQuote`, `upcomingEvents`, `upcomingBirthdays`, `habitOverview`, `goalProgress`, `budgetOverview`, `fitnessSummary`, `dailyChecklist`, `upcomingTrips`, `focusTimer`, `overdueTasks` (banner above the grid), `quickNotes`, `quickLinks`, `miniCalendar`, `studyProgress`, `weeklyOverview`.
@@ -165,7 +165,7 @@ To add a new widget: add it to `DEFAULT_WIDGETS` and to the defaults in `sampleD
 ## Left to do / open items
 - Remaining requested slices: refine the data-backed daily briefing, audit dashboard reset-to-default support, assess weekly productivity reporting, add record-specific opening for module search results, validate backup/restore safeguards, and review responsive UX. Dashboard arrangement and JSON/CSV backup already exist and should be inspected before extending.
 - Kanban dragging, Settings section visibility, currency display, quote refresh, and Markdown preview have been browser-checked.
-- Review the scoped Liquid Glass appearance in an authenticated session at desktop, tablet, and mobile sizes; the local preview showed the Supabase sign-in screen, so the glass surfaces have not yet been visually verified. Remaining views and record dialogs are intentionally unchanged. Verify selected appearance settings across two authenticated devices on the configured Supabase project.
+- Review the Liquid Glass appearance across all tabs in an authenticated session at desktop, tablet, and mobile sizes; the local preview showed the Supabase sign-in screen, so the glass surfaces have not yet been visually verified. Verify selected appearance settings across two authenticated devices on the configured Supabase project.
 - Re-test Document Vault and certificate uploads after their temporarily hidden controls are restored; scanned-image OCR is not implemented.
 - Mac shortcut labels have not been visually checked on a Mac; Windows labels were checked in the Windows environment.
 - PWA install/update behavior still needs physical-device checks, especially Add to Home Screen and storage/update behavior in iOS Safari.

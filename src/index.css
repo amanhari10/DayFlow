@@ -39,6 +39,8 @@
     --glass-card-hover-opacity: 72%;
     --glass-shell-opacity: 60%;
     --glass-modal-opacity: 84%;
+    --glass-utility-opacity: 78%;
+    --glass-secondary-opacity: 72%;
     --glass-outline-opacity: 38%;
     --glass-shell-outline-opacity: 32%;
     --glass-panel-blur: 12px;
@@ -87,6 +89,8 @@
     --glass-card-hover-opacity: 64%;
     --glass-shell-opacity: 52%;
     --glass-modal-opacity: 80%;
+    --glass-utility-opacity: 70%;
+    --glass-secondary-opacity: 64%;
     --glass-outline-opacity: 30%;
     --glass-shell-outline-opacity: 25%;
     --glass-specular: rgba(255, 255, 255, 0.26);
@@ -217,6 +221,8 @@
     --glass-card-hover-opacity: 64%;
     --glass-shell-opacity: 52%;
     --glass-modal-opacity: 80%;
+    --glass-utility-opacity: 66%;
+    --glass-secondary-opacity: 60%;
   }
 
   :root.dark[data-wallpaper-mode="full"] {
@@ -226,6 +232,8 @@
     --glass-card-hover-opacity: 58%;
     --glass-shell-opacity: 46%;
     --glass-modal-opacity: 76%;
+    --glass-utility-opacity: 58%;
+    --glass-secondary-opacity: 52%;
   }
 
   :root[data-wallpaper-mode="full"] #root::before {
@@ -239,6 +247,8 @@
     --glass-card-hover-opacity: 80%;
     --glass-shell-opacity: 68%;
     --glass-modal-opacity: 90%;
+    --glass-utility-opacity: 84%;
+    --glass-secondary-opacity: 78%;
   }
 
   :root.dark[data-wallpaper-mode="subtle"] {
@@ -248,6 +258,8 @@
     --glass-card-hover-opacity: 74%;
     --glass-shell-opacity: 62%;
     --glass-modal-opacity: 86%;
+    --glass-utility-opacity: 76%;
+    --glass-secondary-opacity: 70%;
   }
 
   :root[data-wallpaper-mode="subtle"] #root::before {
@@ -266,12 +278,28 @@
 /* Custom DayFlow Utility Classes */
 .bg-app { background-color: var(--app-surface, var(--bg-app)); }
 .bg-sidebar { background-color: var(--bg-sidebar); }
+.bg-card { background-color: var(--bg-card); }
 .bg-card-theme { background-color: var(--bg-card); }
 .bg-card-hover:hover { background-color: var(--bg-card-hover); }
 .bg-secondary-theme { background-color: var(--bg-secondary); }
 .bg-tertiary-theme { background-color: var(--bg-tertiary); }
 .bg-input-theme { background-color: var(--bg-input); }
 .bg-modal-theme { background-color: var(--bg-modal); }
+
+@supports (background-color: color-mix(in srgb, white 90%, transparent)) {
+  .bg-card,
+  .bg-card-theme {
+    background-color: color-mix(in srgb, var(--bg-card) var(--glass-utility-opacity), transparent);
+  }
+
+  .bg-card-hover:hover {
+    background-color: color-mix(in srgb, var(--bg-card-hover) var(--glass-card-hover-opacity), transparent);
+  }
+
+  .bg-secondary-theme {
+    background-color: color-mix(in srgb, var(--bg-secondary) var(--glass-secondary-opacity), transparent);
+  }
+}
 
 .border-subtle-theme { border-color: var(--border-subtle); }
 .border-theme { border-color: var(--border-default); }
@@ -290,7 +318,12 @@
 .border-accent-light-theme { border-color: var(--accent-border); }
 .ring-accent-theme:focus { --tw-ring-color: var(--accent-ring); }
 
-.glass-surface {
+:is(
+  .glass-surface,
+  .bg-modal-theme,
+  main :where(:is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xs, .shadow-md)),
+  :where(.fixed.inset-0 :is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xl, .shadow-2xl))
+) {
   --glass-surface-base: var(--bg-card);
   --glass-surface-opacity: var(--glass-panel-opacity);
   --glass-surface-outline-opacity: var(--glass-outline-opacity);
@@ -346,7 +379,11 @@
     0 8px 26px var(--glass-shadow-color);
 }
 
-.glass-surface--elevated {
+:is(
+  .glass-surface--elevated,
+  .bg-modal-theme,
+  :where(.fixed.inset-0 :is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xl, .shadow-2xl))
+) {
   --glass-surface-base: var(--bg-modal);
   --glass-surface-opacity: var(--glass-modal-opacity);
   --glass-surface-blur: var(--glass-modal-blur);
@@ -358,12 +395,20 @@
 }
 
 @supports (background-color: color-mix(in srgb, white 90%, transparent)) {
-  .glass-surface {
+  :is(
+    .glass-surface,
+    .bg-modal-theme,
+    main :where(:is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xs, .shadow-md)),
+    :where(.fixed.inset-0 :is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xl, .shadow-2xl))
+  ) {
     background-color: color-mix(in srgb, var(--glass-surface-base) var(--glass-surface-opacity), transparent);
     border-color: color-mix(in srgb, var(--glass-outline) var(--glass-surface-outline-opacity), transparent);
   }
 
-  .glass-surface--card:hover {
+  :is(
+    .glass-surface--card:hover,
+    main :where(:is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xs, .shadow-md):not(.glass-surface):hover)
+  ) {
     background-color: color-mix(in srgb, var(--bg-card) var(--glass-card-hover-opacity), transparent);
   }
 
@@ -373,19 +418,34 @@
 }
 
 @supports (backdrop-filter: blur(1px)) {
-  .glass-surface {
+  :is(
+    .glass-surface,
+    .bg-modal-theme,
+    main :where(:is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xs, .shadow-md)),
+    :where(.fixed.inset-0 :is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xl, .shadow-2xl))
+  ) {
     backdrop-filter: blur(var(--glass-surface-blur)) saturate(var(--glass-surface-saturation));
   }
 }
 
 @supports (-webkit-backdrop-filter: blur(1px)) {
-  .glass-surface {
+  :is(
+    .glass-surface,
+    .bg-modal-theme,
+    main :where(:is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xs, .shadow-md)),
+    :where(.fixed.inset-0 :is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xl, .shadow-2xl))
+  ) {
     -webkit-backdrop-filter: blur(var(--glass-surface-blur)) saturate(var(--glass-surface-saturation));
   }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass-surface {
+  :is(
+    .glass-surface,
+    .bg-modal-theme,
+    main :where(:is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xs, .shadow-md)),
+    :where(.fixed.inset-0 :is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xl, .shadow-2xl))
+  ) {
     background-color: var(--glass-surface-base);
     border-color: var(--border-default);
     background-image: none;
@@ -394,7 +454,10 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .glass-surface--card:hover {
+  :is(
+    .glass-surface--card:hover,
+    main :where(:is(.bg-card-theme, .bg-card).border:is(.rounded-2xl, .rounded-3xl):is(.shadow-xs, .shadow-md):not(.glass-surface):hover)
+  ) {
     border-color: var(--glass-inner-edge);
     box-shadow:
       inset 0 1px 0 var(--glass-specular),
