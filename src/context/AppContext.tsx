@@ -68,6 +68,7 @@ import {
 import type { StreakActivityType, StreakSnapshot } from '../streaks/streakService';
 import { prepareTaskDeadline } from '../tasks/taskReminders';
 import { subscribeToTaskPushNotifications } from '../tasks/pushNotifications';
+import { WALLPAPER_THEMES } from '../theme/wallpapers';
 
 const QUICK_ACTION_TARGETS: Partial<Record<ActiveView, QuickActionTarget>> = {
   timeline: 'timeline',
@@ -173,8 +174,8 @@ interface AppContextType {
   setIsSearchOpen: (open: boolean) => void;
   isQuickAddOpen: boolean;
   setIsQuickAddOpen: (open: boolean) => void;
-  quickAddTab: 'task' | 'event' | 'birthday' | 'habit' | 'note' | 'goal' | 'expense' | 'reading';
-  openQuickAddWithTab: (tab: 'task' | 'event' | 'birthday' | 'habit' | 'note' | 'goal' | 'expense' | 'reading') => void;
+  quickAddTab: 'task' | 'event' | 'birthday' | 'habit' | 'note' | 'idea' | 'reminder' | 'goal' | 'expense' | 'reading';
+  openQuickAddWithTab: (tab: 'task' | 'event' | 'birthday' | 'habit' | 'note' | 'idea' | 'reminder' | 'goal' | 'expense' | 'reading') => void;
 
   // Editing state for modals
   editingTask: Task | null;
@@ -397,7 +398,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Modals
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
-  const [quickAddTab, setQuickAddTab] = useState<'task' | 'event' | 'birthday' | 'habit' | 'note' | 'goal' | 'expense' | 'reading'>('task');
+  const [quickAddTab, setQuickAddTab] = useState<'task' | 'event' | 'birthday' | 'habit' | 'note' | 'idea' | 'reminder' | 'goal' | 'expense' | 'reading'>('task');
 
   // Editing state
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -476,9 +477,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const accentClasses = ['accent-blue', 'accent-purple', 'accent-green', 'accent-orange', 'accent-rose'];
     accentClasses.forEach((cls) => root.classList.remove(cls));
     root.classList.add(`accent-${settings.accentColor}`);
+    const wallpaper = WALLPAPER_THEMES.find((theme) => theme.id === settings.wallpaperTheme)
+      ?? WALLPAPER_THEMES[0];
+    root.dataset.wallpaperMode = settings.wallpaperMode;
+    root.style.setProperty('--wallpaper-background', wallpaper.background);
 
     return () => mediaQuery.removeEventListener('change', listener);
-  }, [settings.themeMode, settings.accentColor]);
+  }, [settings.themeMode, settings.accentColor, settings.wallpaperTheme, settings.wallpaperMode]);
 
   // Persist settings
   const updateSettings = useCallback(
@@ -533,7 +538,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
-  const openQuickAddWithTab = useCallback((tab: 'task' | 'event' | 'birthday' | 'habit' | 'note' | 'goal' | 'expense' | 'reading') => {
+  const openQuickAddWithTab = useCallback((tab: 'task' | 'event' | 'birthday' | 'habit' | 'note' | 'idea' | 'reminder' | 'goal' | 'expense' | 'reading') => {
     setQuickAddTab(tab);
     setIsQuickAddOpen(true);
   }, []);

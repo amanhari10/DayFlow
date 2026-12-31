@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Plus,
   SlidersHorizontal,
+  ChevronLeft,
   ChevronRight,
   Sparkles,
   Target,
@@ -46,21 +47,31 @@ import { getEffectiveTaskPriority, isTaskOverdue } from '../tasks/taskReminders'
 
 const DEFAULT_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'todayTasks', label: "Today's Tasks", visible: true, order: 0, size: 'wide' },
-  { id: 'dailyProgress', label: 'Daily Progress Ring', visible: true, order: 1, size: 'normal' },
-  { id: 'dailyQuote', label: 'Daily Inspiration Quote', visible: true, order: 2, size: 'normal' },
+  { id: 'dailyProgress', label: 'Daily Progress Ring', visible: false, order: 1, size: 'normal' },
+  { id: 'dailyQuote', label: 'Daily Inspiration Quote', visible: false, order: 2, size: 'normal' },
   { id: 'upcomingEvents', label: 'Upcoming Events', visible: true, order: 3, size: 'normal' },
   { id: 'upcomingBirthdays', label: 'Upcoming Birthdays', visible: true, order: 4, size: 'normal' },
   { id: 'habitOverview', label: 'Habit Streaks', visible: true, order: 5, size: 'normal' },
-  { id: 'goalProgress', label: 'Life Goals Progress', visible: true, order: 6, size: 'normal' },
+  { id: 'goalProgress', label: 'Life Goals Progress', visible: false, order: 6, size: 'normal' },
   { id: 'budgetOverview', label: 'Monthly Budget Summary', visible: true, order: 7, size: 'normal' },
-  { id: 'fitnessSummary', label: 'Fitness & Workouts', visible: true, order: 8, size: 'normal' },
-  { id: 'dailyChecklist', label: 'Daily Quick Checklist', visible: true, order: 9, size: 'normal' },
-  { id: 'upcomingTrips', label: 'Upcoming Trips & Travel', visible: true, order: 10, size: 'normal' },
+  { id: 'fitnessSummary', label: 'Fitness & Workouts', visible: false, order: 8, size: 'normal' },
+  { id: 'dailyChecklist', label: 'Daily Quick Checklist', visible: false, order: 9, size: 'normal' },
+  { id: 'upcomingTrips', label: 'Upcoming Trips & Travel', visible: false, order: 10, size: 'normal' },
   { id: 'focusTimer', label: 'Focus Pomodoro Widget', visible: true, order: 11, size: 'normal' },
   { id: 'overdueTasks', label: 'Overdue Alerts', visible: true, order: 12, size: 'wide' },
-  { id: 'quickNotes', label: 'Scratchpad Note', visible: true, order: 13, size: 'normal' },
-  { id: 'quickLinks', label: 'Quick Links', visible: true, order: 14, size: 'normal' },
+  { id: 'quickNotes', label: 'Scratchpad Note', visible: false, order: 13, size: 'normal' },
+  { id: 'quickLinks', label: 'Quick Links', visible: false, order: 14, size: 'normal' },
+  { id: 'miniCalendar', label: 'Mini Calendar', visible: true, order: 15, size: 'normal' },
+  { id: 'studyProgress', label: 'Study Progress', visible: false, order: 16, size: 'normal' },
+  { id: 'weeklyOverview', label: 'Weekly Productivity', visible: true, order: 17, size: 'wide' },
 ];
+
+const toLocalDateString = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 // Wraps each dashboard widget so the saved order and width are actually applied.
 const WidgetSlot: React.FC<{ order: number; wide: boolean; children: React.ReactNode }> = ({ order, wide, children }) => (
@@ -76,6 +87,7 @@ export const MyDayView: React.FC = () => {
     birthdays,
     habits,
     habitCheckins,
+    focusSessions,
     goals,
     expenses,
     studentCourses,
@@ -104,6 +116,10 @@ export const MyDayView: React.FC = () => {
     return () => window.clearInterval(timer);
   }, []);
   const now = useMemo(() => new Date(clock), [clock]);
+  const [displayedMonth, setDisplayedMonth] = useState(() => {
+    const date = new Date();
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+  });
   const todayStr = getTodayDateString();
   const quickAddShortcut = formatShortcut('N', true);
   const [scratchpadText, setScratchpadText] = useState('');
@@ -165,6 +181,7 @@ export const MyDayView: React.FC = () => {
     if (todayTasks.length === 0) return 0;
     return Math.round((completedTodayTasks.length / todayTasks.length) * 100);
   }, [todayTasks.length, completedTodayTasks.length]);
+  const pendingTodayTasks = todayTasks.length - completedTodayTasks.length;
 
   // Upcoming events
   const upcomingEvents = useMemo(() => {
@@ -189,6 +206,7 @@ export const MyDayView: React.FC = () => {
       return { habit, isCompleted };
     });
   }, [habits, habitCheckins, todayStr]);
+  const completedHabitsToday = todayHabitStatuses.filter((status) => status.isCompleted).length;
 
   // Weekly tasks data
   const weeklyTaskData = useMemo(() => {
@@ -222,6 +240,50 @@ export const MyDayView: React.FC = () => {
     const maxCount = Math.max(...days.map((d) => d.count), 4);
     return { days, maxCount };
   }, [tasks, settings.firstDayOfWeek, todayStr]);
+  const miniCalendarDays = useMemo(() => {
+    const firstOfMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth(), 1);
+    const weekStart = settings.firstDayOfWeek === 'monday' ? 1 : 0;
+    const offset = (firstOfMonth.getDay() - weekStart + 7) % 7;
+    const firstCell = new Date(firstOfMonth);
+    firstCell.setDate(firstCell.getDate() - offset);
+
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(firstCell);
+      date.setDate(firstCell.getDate() + index);
+      const dateString = toLocalDateString(date);
+      return {
+        date,
+        dateString,
+        isCurrentMonth: date.getMonth() === displayedMonth.getMonth(),
+        isToday: dateString === todayStr,
+        hasTask: tasks.some((task) => task.status !== 'completed' && task.dueDate === dateString),
+        hasEvent: events.some((event) => event.date === dateString),
+      };
+    });
+  }, [displayedMonth, settings.firstDayOfWeek, todayStr, tasks, events]);
+  const miniCalendarWeekdays = settings.firstDayOfWeek === 'monday'
+    ? ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+    : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const activeCourses = useMemo(
+    () => studentCourses.filter((course) => course.status === 'active'),
+    [studentCourses]
+  );
+  const studyAssignmentSummary = useMemo(() => activeCourses.reduce(
+    (summary, course) => ({
+      total: summary.total + course.assignments.length,
+      completed: summary.completed + course.assignments.filter((assignment) => assignment.status !== 'pending').length,
+    }),
+    { total: 0, completed: 0 }
+  ), [activeCourses]);
+  const weeklyFocusMinutes = useMemo(() => {
+    const weekDates = new Set(weeklyTaskData.days.map((day) => day.dateStr));
+    return focusSessions.reduce((total, session) => {
+      const sessionDate = toLocalDateString(new Date(session.timestamp));
+      return session.type === 'focus' && session.completed && weekDates.has(sessionDate)
+        ? total + session.duration
+        : total;
+    }, 0);
+  }, [focusSessions, weeklyTaskData.days]);
 
   // Expenses calculations
   const monthlyExpensesTotal = useMemo(() => {
@@ -305,36 +367,60 @@ export const MyDayView: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
-      {/* Top Banner / Customizer Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+      <section className="flex flex-col gap-5 rounded-3xl border border-theme bg-card-theme glass-surface p-5 shadow-xs sm:flex-row sm:items-end sm:justify-between sm:p-7">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-primary-theme">
-            My Day
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-theme">
+            {now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+          </p>
+          <h2 className="mt-2 text-2xl font-bold tracking-tight text-primary-theme sm:text-3xl">
+            {now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening'}, {settings.name.split(' ')[0]}
           </h2>
-          <p className="text-xs sm:text-sm text-secondary-theme mt-1">
-            Personalized modular command center with customizable Widget Marketplace.
+          <p className="mt-1.5 max-w-xl text-sm text-secondary-theme">
+            {completionPercentage === 100 && todayTasks.length > 0
+              ? 'You have finished everything on today’s task list. Take a moment to enjoy the progress.'
+              : pendingTodayTasks > 0
+                ? `A little progress adds up. You have ${pendingTodayTasks} task${pendingTodayTasks === 1 ? '' : 's'} left for today.`
+                : 'Make room for what matters. Add a task or take a focused first step.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsCustomizeOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-theme text-secondary-theme hover:text-primary-theme text-xs font-semibold hover:bg-card-hover transition-colors shadow-xs"
+            className="flex min-h-11 items-center gap-1.5 rounded-xl border border-theme bg-card-theme px-3 py-2 text-xs font-semibold text-secondary-theme shadow-xs transition-colors hover:bg-card-hover hover:text-primary-theme"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" /> Widget Marketplace
           </button>
           <button
             onClick={() => openQuickAddWithTab('task')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent-theme text-white text-xs font-semibold hover:opacity-95 transition-all shadow-xs"
+            className="flex min-h-11 items-center gap-1.5 rounded-xl bg-accent-theme px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:opacity-95"
             title={`New Task (${quickAddShortcut})`}
           >
             <Plus className="w-3.5 h-3.5" />
-            New Task
+            Add task
             <kbd className="hidden sm:inline-block text-[10px] opacity-75 font-mono">{quickAddShortcut}</kbd>
           </button>
         </div>
-      </div>
+      </section>
+
+      <section aria-label="Today's overview" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: 'Today’s tasks', value: todayTasks.length, detail: 'scheduled', icon: CheckSquare, color: 'text-accent-theme' },
+          { label: 'Completed', value: completedTodayTasks.length, detail: 'finished today', icon: CheckCircle2, color: 'text-emerald-500' },
+          { label: 'Pending', value: pendingTodayTasks, detail: 'still to do', icon: Clock, color: 'text-amber-500' },
+          { label: 'Habits', value: `${completedHabitsToday}/${todayHabitStatuses.length}`, detail: 'completed today', icon: Flame, color: 'text-rose-500' },
+        ].map(({ label, value, detail, icon: Icon, color }) => (
+          <div key={label} className="rounded-2xl border border-theme bg-card-theme glass-surface glass-surface--card p-4 shadow-xs sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-secondary-theme">{label}</span>
+              <Icon className={`h-4 w-4 ${color}`} aria-hidden="true" />
+            </div>
+            <p className="mt-3 text-2xl font-bold tracking-tight text-primary-theme">{value}</p>
+            <p className="mt-0.5 text-[11px] text-secondary-theme">{detail}</p>
+          </div>
+        ))}
+      </section>
 
       {/* OVERDUE TASKS BANNER */}
       {isWidgetVisible('overdueTasks') && overdueTasks.length > 0 && (
@@ -386,14 +472,14 @@ export const MyDayView: React.FC = () => {
       )}
 
       {/* MAIN DYNAMIC GRID */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="glass-surface--dashboard grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {/* WIDGET: TODAY'S TASKS */}
         {isWidgetVisible('todayTasks') && (
           <WidgetSlot order={getWidgetOrder('todayTasks')} wide={getWidgetSize('todayTasks') === 'wide'}>
           <div
             className={`${
               getWidgetSize('todayTasks') === 'wide' ? 'lg:col-span-2' : ''
-            } bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between`}
+            } bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between`}
           >
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
@@ -487,7 +573,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: DAILY PROGRESS RING */}
         {isWidgetVisible('dailyProgress') && (
           <WidgetSlot order={getWidgetOrder('dailyProgress')} wide={getWidgetSize('dailyProgress') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -554,7 +640,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: DAILY QUOTE */}
         {isWidgetVisible('dailyQuote') && (
           <WidgetSlot order={getWidgetOrder('dailyQuote')} wide={getWidgetSize('dailyQuote') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 pb-3 border-b border-theme mb-3">
                 <Quote className="w-4 h-4 text-accent-theme" />
@@ -572,7 +658,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: GOAL PROGRESS */}
         {isWidgetVisible('goalProgress') && (
           <WidgetSlot order={getWidgetOrder('goalProgress')} wide={getWidgetSize('goalProgress') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -613,7 +699,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: BUDGET OVERVIEW */}
         {isWidgetVisible('budgetOverview') && (
           <WidgetSlot order={getWidgetOrder('budgetOverview')} wide={getWidgetSize('budgetOverview') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -647,7 +733,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: FITNESS SUMMARY */}
         {isWidgetVisible('fitnessSummary') && (
           <WidgetSlot order={getWidgetOrder('fitnessSummary')} wide={getWidgetSize('fitnessSummary') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -687,7 +773,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: DAILY CHECKLIST */}
         {isWidgetVisible('dailyChecklist') && (
           <WidgetSlot order={getWidgetOrder('dailyChecklist')} wide={getWidgetSize('dailyChecklist') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -751,7 +837,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: UPCOMING TRIPS */}
         {isWidgetVisible('upcomingTrips') && (
           <WidgetSlot order={getWidgetOrder('upcomingTrips')} wide={getWidgetSize('upcomingTrips') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -798,7 +884,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: UPCOMING EVENTS */}
         {isWidgetVisible('upcomingEvents') && (
           <WidgetSlot order={getWidgetOrder('upcomingEvents')} wide={getWidgetSize('upcomingEvents') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -840,7 +926,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: UPCOMING BIRTHDAYS */}
         {isWidgetVisible('upcomingBirthdays') && (
           <WidgetSlot order={getWidgetOrder('upcomingBirthdays')} wide={getWidgetSize('upcomingBirthdays') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -885,7 +971,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: HABIT OVERVIEW */}
         {isWidgetVisible('habitOverview') && (
           <WidgetSlot order={getWidgetOrder('habitOverview')} wide={getWidgetSize('habitOverview') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -935,7 +1021,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: POMODORO TIMER */}
         {isWidgetVisible('focusTimer') && (
           <WidgetSlot order={getWidgetOrder('focusTimer')} wide={getWidgetSize('focusTimer') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -980,7 +1066,7 @@ export const MyDayView: React.FC = () => {
         {/* WIDGET: QUICK SCRATCHPAD NOTE */}
         {isWidgetVisible('quickNotes') && (
           <WidgetSlot order={getWidgetOrder('quickNotes')} wide={getWidgetSize('quickNotes') === 'wide'}>
-          <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
                 <div className="flex items-center gap-2">
@@ -1019,7 +1105,7 @@ export const MyDayView: React.FC = () => {
 
         {isWidgetVisible('quickLinks') && (
           <WidgetSlot order={getWidgetOrder('quickLinks')} wide={getWidgetSize('quickLinks') === 'wide'}>
-            <div className="bg-card rounded-2xl border border-theme p-5 shadow-xs">
+            <div className="bg-card glass-surface rounded-2xl border border-theme p-5 shadow-xs">
               <div className="flex items-center gap-2 pb-3 border-b border-theme mb-3">
                 <Link2 className="w-4 h-4 text-accent-theme" />
                 <h3 className="font-bold text-sm text-primary-theme">Quick Links</h3>
@@ -1029,12 +1115,168 @@ export const MyDayView: React.FC = () => {
           </WidgetSlot>
         )}
 
+        {isWidgetVisible('miniCalendar') && (
+          <WidgetSlot order={getWidgetOrder('miniCalendar')} wide={getWidgetSize('miniCalendar') === 'wide'}>
+            <section className="rounded-2xl border border-theme bg-card-theme glass-surface p-5 shadow-xs">
+              <div className="mb-3 flex items-center justify-between border-b border-theme pb-3">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-accent-theme" />
+                  <h3 className="text-sm font-bold text-primary-theme">Calendar</h3>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setDisplayedMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+                    aria-label="Previous month"
+                    className="rounded-lg p-1.5 text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="min-w-24 text-center text-xs font-semibold text-primary-theme">
+                    {displayedMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDisplayedMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+                    aria-label="Next month"
+                    className="rounded-lg p-1.5 text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-7 gap-y-1 text-center" role="group" aria-label="Monthly calendar">
+                {miniCalendarWeekdays.map((day, index) => (
+                  <span key={`${day}-${index}`} className="py-1 text-[10px] font-semibold text-secondary-theme">
+                    {day}
+                  </span>
+                ))}
+                {miniCalendarDays.map((day) => (
+                  <div
+                    key={day.dateString}
+                    aria-label={`${day.date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}${day.hasTask ? ', tasks due' : ''}${day.hasEvent ? ', events scheduled' : ''}`}
+                    aria-current={day.isToday ? 'date' : undefined}
+                    className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-full text-xs ${
+                      day.isToday
+                        ? 'bg-accent-theme font-bold text-white'
+                        : day.isCurrentMonth
+                          ? 'text-primary-theme'
+                          : 'text-muted-theme'
+                    }`}
+                  >
+                    {day.date.getDate()}
+                    {(day.hasTask || day.hasEvent) && !day.isToday && (
+                      <span className={`absolute bottom-0.5 h-1 w-1 rounded-full ${day.hasEvent ? 'bg-sky-500' : 'bg-accent-theme'}`} />
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex items-center gap-4 text-[10px] text-secondary-theme">
+                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-accent-theme" />Tasks</span>
+                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-sky-500" />Events</span>
+                <button type="button" onClick={() => setActiveView('calendar')} className="ml-auto font-semibold text-accent-theme hover:underline">
+                  Open calendar
+                </button>
+              </div>
+            </section>
+          </WidgetSlot>
+        )}
+
+        {isWidgetVisible('studyProgress') && (
+          <WidgetSlot order={getWidgetOrder('studyProgress')} wide={getWidgetSize('studyProgress') === 'wide'}>
+            <section className="flex flex-col rounded-2xl border border-theme bg-card-theme glass-surface p-5 shadow-xs">
+              <div className="mb-3 flex items-center justify-between border-b border-theme pb-3">
+                <div className="flex items-center gap-2">
+                  <GraduationCap className="h-4 w-4 text-violet-500" />
+                  <h3 className="text-sm font-bold text-primary-theme">Study Progress</h3>
+                </div>
+                <button type="button" onClick={() => setActiveView('student')} className="text-xs font-semibold text-accent-theme hover:underline">
+                  Student hub
+                </button>
+              </div>
+              {activeCourses.length === 0 ? (
+                <p className="py-4 text-center text-xs text-secondary-theme">No active courses yet.</p>
+              ) : (
+                <>
+                  <p className="mb-3 text-xs text-secondary-theme">
+                    {studyAssignmentSummary.completed} of {studyAssignmentSummary.total} assignments submitted or graded
+                  </p>
+                  <div className="space-y-3">
+                    {activeCourses.slice(0, 3).map((course) => {
+                      const completed = course.assignments.filter((assignment) => assignment.status !== 'pending').length;
+                      const percent = course.assignments.length
+                        ? Math.round((completed / course.assignments.length) * 100)
+                        : 0;
+                      return (
+                        <div key={course.id}>
+                          <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-medium text-primary-theme">{course.name}</span>
+                            <span className="shrink-0 text-secondary-theme">
+                              {course.assignments.length ? `${completed}/${course.assignments.length}` : 'No assignments'}
+                            </span>
+                          </div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-app">
+                            <div className="h-full rounded-full bg-violet-500 transition-[width]" style={{ width: `${percent}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              <button type="button" onClick={() => setActiveView('student')} className="mt-auto flex items-center justify-between border-t border-theme pt-3 text-xs font-semibold text-accent-theme hover:underline">
+                View study dashboard <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </section>
+          </WidgetSlot>
+        )}
+
+        {isWidgetVisible('weeklyOverview') && (
+          <WidgetSlot order={getWidgetOrder('weeklyOverview')} wide={getWidgetSize('weeklyOverview') === 'wide'}>
+            <section className="rounded-2xl border border-theme bg-card-theme glass-surface p-5 shadow-xs">
+              <div className="mb-4 flex items-center justify-between border-b border-theme pb-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-accent-theme" />
+                  <h3 className="text-sm font-bold text-primary-theme">This week</h3>
+                </div>
+                <button type="button" onClick={() => setActiveView('analytics')} className="text-xs font-semibold text-accent-theme hover:underline">
+                  Analytics
+                </button>
+              </div>
+              <div className="grid h-28 grid-cols-7 items-end gap-2" aria-label="Tasks completed each day this week">
+                {weeklyTaskData.days.map((day) => (
+                  <div key={day.dateStr} className="flex h-full flex-col items-center justify-end gap-1.5">
+                    <span className="text-[10px] font-medium text-secondary-theme">{day.count || ''}</span>
+                    <div className="flex h-16 w-full items-end rounded-lg bg-app p-1">
+                      <div
+                        className={`w-full rounded-md bg-accent-theme ${day.isToday ? '' : 'opacity-50'}`}
+                        style={{ height: `${Math.max(8, (day.count / weeklyTaskData.maxCount) * 100)}%` }}
+                      />
+                    </div>
+                    <span className={`text-[10px] ${day.isToday ? 'font-bold text-accent-theme' : 'text-secondary-theme'}`}>
+                      {day.dayName}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-theme pt-3">
+                <span className="text-xs text-secondary-theme">
+                  <strong className="text-primary-theme">{weeklyTaskData.days.reduce((total, day) => total + day.count, 0)}</strong> tasks completed
+                </span>
+                <span className="text-xs text-secondary-theme">
+                  <strong className="text-primary-theme">{weeklyFocusMinutes}</strong> focus min
+                </span>
+              </div>
+            </section>
+          </WidgetSlot>
+        )}
+
       </div>
 
       {/* WIDGET MARKETPLACE CUSTOMIZATION MODAL */}
       {isCustomizeOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-card rounded-3xl border border-theme shadow-2xl p-6 text-primary-theme max-h-[90vh] flex flex-col">
+          <div className="w-full max-w-lg bg-card glass-surface glass-surface--elevated rounded-3xl border border-theme shadow-2xl p-6 text-primary-theme max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between pb-4 border-b border-theme shrink-0">
               <div>
                 <h3 className="font-bold text-lg">Dashboard Widget Marketplace</h3>

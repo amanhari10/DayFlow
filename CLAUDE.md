@@ -139,14 +139,33 @@ Read this first when the project folder is uploaded again. It records what the a
    - Overdue tasks can capture a reason and optional explanation once. Reminder settings and accountability data use existing per-user record ownership and Realtime sync.
    - Added per-browser Web Push subscriptions, a deduplicated server-side job/delivery queue, a scheduled Supabase Edge Function, and an authenticated current-device test-push action with exact-origin CORS. Setup steps are in `README.md`. OS/browser notification settings control sound; DayFlow does not guarantee sound or continuously ring.
    - Background delivery is not active until the new migration, VAPID secrets/public key, Edge Function, and cron job are configured in Supabase. The local browser tests do not deliver push notifications.
+26. **Premium dashboard, navigation, and wallpaper appearance**
+   - The sidebar presents Home, Tasks, Calendar, Habits, Notes, Focus, and Finance first, with remaining existing views grouped under expandable Explore. Existing navigation IDs, pinned views, module visibility, desktop collapse, and the mobile drawer remain in use.
+   - My Day has a time-aware welcome, live task and habit overview cards, and curated initial widgets. Mini Calendar, Study Progress, and Weekly Productivity widgets use current app records and remain customizable alongside existing widgets.
+   - Added ten CSS-rendered wallpaper themes and full/subtle display modes. The settings gallery previews and applies themes without external image dependencies; preference fields are stored in the existing user settings record and sync through the existing Supabase Realtime path. No migration or new table is required.
+   - Focused SettingsView tests cover the ten theme choices and wallpaper display-mode setting.
+27. **Global Command Centre**
+   - The existing Ctrl/Cmd+K palette now provides keyboard-selectable navigation to every sidebar section and searches all currently loaded record collections without adding persistence or schema changes.
+   - Results are categorized; tasks, events, birthdays, notes, and habits open their existing edit dialogs, while other records navigate to their owning module. Arrow keys, Enter, Escape, empty results, and responsive layout are supported.
+   - Focused tests cover section navigation, module-record search, existing task editing, and keyboard selection/close behavior.
+28. **Quick Capture**
+   - The global Header action is labeled Quick Capture and retains the existing shortcut and modal. Added dedicated reminder capture using the existing task reminder model and idea capture saved as an ideas-category note.
+   - Captures use the existing AppContext CRUD methods and Supabase synchronization; persistence failures remain visible in the modal. No new storage or database schema was added.
+   - Focused tests cover reminder fields, ideas-category saving, and visible persistence errors.
+29. **Liquid Glass appearance refinement**
+   - Refined the existing glass utilities with theme- and wallpaper-mode-aware transparency, 12px-class blur and saturation, specular edge highlights, inner reflections, ambient shadows, hover lift, and a deeper modal variant. Mobile blur is reduced and transitions respect reduced-motion preferences.
+   - Updated the existing default Midnight wallpaper with static aurora-like color blooms; other selected wallpaper themes and the existing global wallpaper/settings persistence remain unchanged. No new wallpaper layer, table, or migration was added.
+   - Applied the treatment to the sidebar, header, and representative My Day, Calendar, Tasks, Notes, and Focus panels. Other views, record dialogs, controls, and inputs remain opaque/out of scope for this pass.
 
 ## Current dashboard widget IDs
-`todayTasks`, `dailyProgress`, `dailyQuote`, `upcomingEvents`, `upcomingBirthdays`, `habitOverview`, `goalProgress`, `budgetOverview`, `fitnessSummary`, `dailyChecklist`, `upcomingTrips`, `focusTimer`, `overdueTasks` (banner above the grid), `quickNotes`, `quickLinks`.
+`todayTasks`, `dailyProgress`, `dailyQuote`, `upcomingEvents`, `upcomingBirthdays`, `habitOverview`, `goalProgress`, `budgetOverview`, `fitnessSummary`, `dailyChecklist`, `upcomingTrips`, `focusTimer`, `overdueTasks` (banner above the grid), `quickNotes`, `quickLinks`, `miniCalendar`, `studyProgress`, `weeklyOverview`.
 
 To add a new widget: add it to `DEFAULT_WIDGETS` and to the defaults in `sampleData.ts`, then render it in the MyDayView grid inside `{isWidgetVisible('id') && (<WidgetSlot order={getWidgetOrder('id')} wide={getWidgetSize('id') === 'wide'}> ... </WidgetSlot>)}`.
 
 ## Left to do / open items
+- Remaining requested slices: refine the data-backed daily briefing, audit dashboard reset-to-default support, assess weekly productivity reporting, add record-specific opening for module search results, validate backup/restore safeguards, and review responsive UX. Dashboard arrangement and JSON/CSV backup already exist and should be inspected before extending.
 - Kanban dragging, Settings section visibility, currency display, quote refresh, and Markdown preview have been browser-checked.
+- Review the scoped Liquid Glass appearance in an authenticated session at desktop, tablet, and mobile sizes; the local preview showed the Supabase sign-in screen, so the glass surfaces have not yet been visually verified. Remaining views and record dialogs are intentionally unchanged. Verify selected appearance settings across two authenticated devices on the configured Supabase project.
 - Re-test Document Vault and certificate uploads after their temporarily hidden controls are restored; scanned-image OCR is not implemented.
 - Mac shortcut labels have not been visually checked on a Mac; Windows labels were checked in the Windows environment.
 - PWA install/update behavior still needs physical-device checks, especially Add to Home Screen and storage/update behavior in iOS Safari.
@@ -159,11 +178,11 @@ To add a new widget: add it to `DEFAULT_WIDGETS` and to the defaults in `sampleD
 - Legacy browser data is not deleted by migration, account deletion, or the account data reset control. The account reset removes remote DayFlow records only.
 - **Reading module** (sidebar page) is still present. Only the dashboard "Currently Reading" widget was removed. Remove the page if the owner wants.
 - Assistant intents and answers are intentionally limited to the supported local commands and daily-data queries; broader natural-language coverage and more modules remain future work.
-- Optional: build real versions of the three removed placeholder widgets (Mini Calendar, Study Progress, Weekly Activity).
+- The Mini Calendar, Study Progress, and Weekly Productivity widgets are now data-backed; no placeholder dashboard widgets are required.
 - The new Settings visibility controls hide pages from the sidebar but retain their code and data. Permanently removing modules would be a separate change.
 - Unused or unneeded leftovers: `GEMINI_API_KEY` and `.env.example` (no code reads the key), `@google/genai`, `express`, `dotenv` dependencies, and `metadata.json` from AI Studio. Safe to clean up if wanted.
 - JSON and CSV backup/restore controls exist in Settings and now use authenticated Supabase records. Test large attachment backups and restore behavior against a configured project.
-- Build prints a bundle-size warning (~828 KB JS); harmless for local use.
+- Production build prints a main-chunk warning (~1.13 MB JS, ~266 KB gzip); no new runtime dependencies or wallpaper image downloads were added for the redesign.
 - TypeScript check, focused tests, and production build pass; production build reports the existing main-chunk size warning.
 
 ## Future update ideas

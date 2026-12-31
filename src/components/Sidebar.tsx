@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Sun,
   Calendar,
@@ -84,6 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     setThemeMode,
   } = useApp();
 
+  const isCollapsed = sidebarCollapsed && !mobileOpen;
   const todayStr = getTodayDateString();
 
   // Badges calculation
@@ -108,20 +109,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     'Growth & Career': false,
     'Records': false,
   });
+  const [exploreOpen, setExploreOpen] = useState(false);
+
+  const primaryIds: ActiveView[] = ['day', 'tasks', 'calendar', 'habits', 'notes', 'focus', 'finances'];
 
   const toggleSection = (title: string) => {
     setCollapsedSections((prev) => ({ ...prev, [title]: !prev[title] }));
   };
 
+  const primaryItems: NavSection['items'] = useMemo(() => [
+    { id: 'day', label: 'Home', icon: Sun, badge: todayTasksCount || undefined, badgeColor: 'bg-accent-theme text-white' },
+    { id: 'tasks', label: 'Tasks', icon: CheckSquare, badge: overdueCount || undefined, badgeColor: 'bg-rose-500 text-white' },
+    { id: 'calendar', label: 'Calendar', icon: Calendar },
+    { id: 'habits', label: 'Habits', icon: Flame },
+    { id: 'notes', label: 'Notes', icon: FileText },
+    { id: 'focus', label: 'Focus', icon: Timer },
+    { id: 'finances', label: 'Finance', icon: DollarSign, moduleKey: 'finances' },
+  ], [todayTasksCount, overdueCount]);
+
   const navSections: NavSection[] = useMemo(() => [
     {
-      title: 'Core Planner',
+      title: 'Core Planner Tools',
       items: [
-        { id: 'day', label: 'My Day', icon: Sun, badge: todayTasksCount || undefined, badgeColor: 'bg-accent-theme text-white' },
         { id: 'briefing', label: 'Daily Briefing', icon: Sunrise, moduleKey: 'briefing' },
-        { id: 'calendar', label: 'Calendar', icon: Calendar },
-        { id: 'tasks', label: 'Tasks & Projects', icon: CheckSquare, badge: overdueCount || undefined, badgeColor: 'bg-rose-500 text-white' },
-        { id: 'focus', label: 'Focus Mode', icon: Timer },
         { id: 'routines', label: 'Routines', icon: Sparkles, moduleKey: 'routines' },
       ],
     },
@@ -151,7 +161,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       title: 'Finance & Wealth',
       visibilityKey: 'financeWealth',
       items: [
-        { id: 'finances', label: 'Expenses & Budget', icon: DollarSign, moduleKey: 'finances' },
         { id: 'savings', label: 'Savings Goals', icon: PiggyBank, moduleKey: 'savings' },
         { id: 'wishlist', label: 'Wishlist & Purchases', icon: ShoppingBag, moduleKey: 'wishlist' },
         { id: 'subscriptions', label: 'Subscriptions', icon: CreditCard, moduleKey: 'subscriptions' },
@@ -161,7 +170,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       title: 'Health & Lifestyle',
       visibilityKey: 'healthLifestyle',
       items: [
-        { id: 'habits', label: 'Habits Board', icon: Flame },
         { id: 'fitness', label: 'Workouts & Fitness', icon: Dumbbell, moduleKey: 'fitness' },
         { id: 'wellness', label: 'Wellness & Sleep', icon: Heart, moduleKey: 'wellness' },
         { id: 'reading', label: 'Reading Tracker', icon: BookOpen, moduleKey: 'reading' },
@@ -183,13 +191,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       title: 'Records & Analytics',
       visibilityKey: 'recordsAnalytics',
       items: [
-        { id: 'notes', label: 'Notes & Journal', icon: FileText },
         { id: 'travel', label: 'Travel Planner', icon: MapPin, moduleKey: 'travel' },
         { id: 'vault', label: 'Document Vault', icon: ShieldCheck, moduleKey: 'vault' },
         { id: 'analytics', label: 'Analytics', icon: BarChart2 },
       ],
     },
-  ], [todayTasksCount, overdueCount, upcomingBirthdaysCount]);
+  ], [upcomingBirthdaysCount]);
 
   const getVisibleItems = (section: NavSection) => {
     if (section.visibilityKey && settings.sidebarSections[section.visibilityKey] === false) {
@@ -199,7 +206,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     return section.items.filter((item) => !item.moduleKey || settings.enabledModules[item.moduleKey] !== false);
   };
 
-  const itemsById = new Map(navSections.flatMap(getVisibleItems).map((item) => [item.id, item]));
+  const visiblePrimaryItems = primaryItems.filter(
+    (item) =>
+      (!item.moduleKey || settings.enabledModules[item.moduleKey] !== false)
+      && (item.id !== 'finances' || settings.sidebarSections.financeWealth !== false)
+  );
+  const exploreSections = navSections.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => !primaryIds.includes(item.id)),
+  }));
+  const itemsById = new Map([...visiblePrimaryItems, ...exploreSections.flatMap(getVisibleItems)].map((item) => [item.id, item]));
+  const activeViewIsExploreItem = exploreSections.some((section) =>
+    section.items.some((item) => item.id === activeView)
+  );
   const pinnedItems = (settings.pinnedViews ?? []).flatMap((id) => {
     const item = itemsById.get(id);
     return item ? [item] : [];
@@ -228,8 +247,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
             isActive
               ? 'bg-accent-light-theme text-accent-theme font-semibold'
               : 'text-secondary-theme hover:bg-card-hover hover:text-primary-theme'
-          } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
-          title={sidebarCollapsed ? item.label : undefined}
+          } ${isCollapsed ? 'justify-center px-0' : ''}`}
+          title={isCollapsed ? item.label : undefined}
         >
           <div className="relative">
             <Icon className={`w-4 h-4 sm:w-4.5 sm:h-4.5 shrink-0 ${isActive ? 'text-accent-theme' : ''}`} />
@@ -238,9 +257,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
             )}
           </div>
 
-          {!sidebarCollapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
+          {!isCollapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
 
-          {!sidebarCollapsed && item.badge && item.badge > 0 && (
+          {!isCollapsed && item.badge && item.badge > 0 && (
             <span
               className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
                 item.badgeColor || 'bg-secondary-theme text-secondary-theme'
@@ -250,7 +269,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
             </span>
           )}
 
-          {sidebarCollapsed && item.badge && item.badge > 0 && (
+          {isCollapsed && item.badge && item.badge > 0 && (
             <span className="absolute top-1 right-2 w-1.5 h-1.5 rounded-full bg-rose-500" />
           )}
         </button>
@@ -276,6 +295,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     setActiveView(id);
     if (mobileOpen) setMobileOpen(false);
   };
+
+  useEffect(() => {
+    if (activeViewIsExploreItem) setExploreOpen(true);
+  }, [activeViewIsExploreItem]);
 
   const cycleTheme = () => {
     if (settings.themeMode === 'dark') {
@@ -305,9 +328,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed xl:sticky top-0 left-0 z-40 h-screen bg-sidebar border-r border-theme flex flex-col justify-between transition-all duration-200 select-none ${
+        className={`fixed xl:sticky top-0 left-0 z-40 h-screen bg-sidebar glass-surface glass-surface--shell border-r border-theme flex flex-col justify-between transition-all duration-200 select-none ${
           mobileOpen ? 'translate-x-0 w-72' : '-translate-x-full xl:translate-x-0'
-        } ${sidebarCollapsed ? 'xl:w-20' : 'xl:w-72'}`}
+        } $        {isCollapsed ? 'xl:w-20' : 'xl:w-72'}`}
       >
         {/* Brand / Logo */}
         <div className="p-4 border-b border-theme flex items-center justify-between">
@@ -318,7 +341,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
             <div className="w-9 h-9 rounded-xl bg-accent-theme flex items-center justify-center text-white shadow-sm font-bold text-lg group-hover:scale-105 transition-transform">
               <Sparkles className="w-5 h-5" />
             </div>
-            {!sidebarCollapsed && (
+            {!isCollapsed && (
               <div>
                 <span className="font-extrabold text-base tracking-tight text-primary-theme block leading-none">
                   DayFlow
@@ -344,7 +367,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
         <nav className="flex-1 overflow-y-auto p-3 space-y-4">
           {pinnedItems.length > 0 && (
             <section className="space-y-1">
-              {!sidebarCollapsed && (
+              {!isCollapsed && (
                 <h2 className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-secondary-theme/70">
                   Pinned
                 </h2>
@@ -354,7 +377,25 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
               </div>
             </section>
           )}
-          {navSections.map((section) => {
+          {visiblePrimaryItems.map(renderNavItem)}
+          <section className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setExploreOpen((open) => !open)}
+              aria-expanded={exploreOpen}
+              title={isCollapsed ? 'Explore' : undefined}
+              className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme sm:text-sm ${
+                isCollapsed ? 'justify-center px-0' : ''
+              }`}
+            >
+              <Compass className="h-4 w-4 shrink-0" />
+              {!isCollapsed && <span className="flex-1 text-left">Explore</span>}
+              {!isCollapsed && (
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${exploreOpen ? '' : '-rotate-90'}`} />
+              )}
+            </button>
+          </section>
+          {exploreOpen && exploreSections.map((section) => {
             if (section.visibilityKey && settings.sidebarSections[section.visibilityKey] === false) {
               return null;
             }
@@ -362,12 +403,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
             const visibleItems = getVisibleItems(section);
 
             if (visibleItems.length === 0) return null;
-            const isSectionCollapsed = collapsedSections[section.title] && !sidebarCollapsed;
+            const isSectionCollapsed = collapsedSections[section.title] && !isCollapsed;
 
             return (
               <div key={section.title} className="space-y-1">
                 {/* Section Header */}
-                {!sidebarCollapsed && section.title !== 'Core Planner' && (
+                {!isCollapsed && section.title !== 'Core Planner' && (
                   <button
                     onClick={() => toggleSection(section.title)}
                     className="w-full flex items-center justify-between px-3 py-1 text-[10px] font-bold text-secondary-theme/70 uppercase tracking-wider hover:text-primary-theme transition-colors"
@@ -380,7 +421,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
                 )}
 
                 {/* Section Items */}
-                {(!isSectionCollapsed || sidebarCollapsed) && (
+                {(!isSectionCollapsed || isCollapsed) && (
                   <div className="space-y-0.5">
                     {visibleItems.map(renderNavItem)}
                   </div>
@@ -390,7 +431,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
           })}
           {settings.showQuickLinksInSidebar && settings.quickLinks.length > 0 && (
             <section className="space-y-1">
-              {!sidebarCollapsed && (
+              {!isCollapsed && (
                 <h2 className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-secondary-theme/70">
                   Quick Links
                 </h2>
@@ -401,13 +442,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
                   href={link.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={sidebarCollapsed ? link.label : undefined}
+                  title={isCollapsed ? link.label : undefined}
                   className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-secondary-theme transition-colors hover:bg-card-hover hover:text-primary-theme ${
-                    sidebarCollapsed ? 'justify-center px-0' : ''
+                    isCollapsed ? 'justify-center px-0' : ''
                   }`}
                 >
                   <Link2 className="h-4 w-4 shrink-0" />
-                  {!sidebarCollapsed && <span className="truncate">{link.label}</span>}
+                  {!isCollapsed && <span className="truncate">{link.label}</span>}
                 </a>
               ))}
             </section>
@@ -415,7 +456,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
         </nav>
 
         {/* Live Mini Pomodoro Banner in Sidebar if running and not in Focus View */}
-        {isTimerRunning && activeView !== 'focus' && !sidebarCollapsed && (
+        {isTimerRunning && activeView !== 'focus' && !isCollapsed && (
           <div
             onClick={() => handleNavClick('focus')}
             className="mx-3 mb-2 p-2.5 rounded-xl bg-accent-light-theme border border-accent-light-theme cursor-pointer hover:bg-accent-light-theme/80 transition-colors flex items-center justify-between"
@@ -434,7 +475,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
           <button
             onClick={cycleTheme}
             className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-secondary-theme hover:bg-card-hover transition-colors ${
-              sidebarCollapsed ? 'justify-center px-0' : ''
+              isCollapsed ? 'justify-center px-0' : ''
             }`}
             title={`Current theme: ${settings.themeMode}. Click to switch.`}
           >
@@ -445,7 +486,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
             ) : (
               <Laptop className="w-4 h-4 shrink-0" />
             )}
-            {!sidebarCollapsed && (
+            {!isCollapsed && (
               <span className="capitalize">Theme: {settings.themeMode}</span>
             )}
           </button>
@@ -457,25 +498,25 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
               activeView === 'settings'
                 ? 'bg-accent-light-theme text-accent-theme font-semibold'
                 : 'text-secondary-theme hover:bg-card-hover hover:text-primary-theme'
-            } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
+            } ${isCollapsed ? 'justify-center px-0' : ''}`}
             title="Settings & Data Management"
           >
             <Settings className="w-4 h-4 shrink-0" />
-            {!sidebarCollapsed && <span>Settings & Backup</span>}
+            {!isCollapsed && <span>Settings & Backup</span>}
           </button>
 
           {/* User profile card */}
           <div
             onClick={() => handleNavClick('settings')}
             className={`flex items-center gap-3 p-2 rounded-xl hover:bg-card-hover cursor-pointer transition-colors ${
-              sidebarCollapsed ? 'justify-center' : ''
+              isCollapsed ? 'justify-center' : ''
             }`}
             title="Profile"
           >
             <div className="w-8 h-8 rounded-full bg-accent-light-theme text-accent-theme flex items-center justify-center font-bold text-sm shrink-0 border border-accent-light-theme">
               {settings.avatarEmoji || settings.name.slice(0, 1)}
             </div>
-            {!sidebarCollapsed && (
+            {!isCollapsed && (
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-primary-theme truncate">
                   {settings.name}

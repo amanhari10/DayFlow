@@ -169,7 +169,7 @@ export const NotesView: React.FC = () => {
       {/* Split View Layout: Left Notes List, Right Active Document */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[580px]">
         {/* Left Column: List (4 cols) */}
-        <div className="lg:col-span-4 bg-card-theme rounded-2xl border border-theme shadow-xs flex flex-col overflow-hidden max-h-[700px]">
+        <div className="lg:col-span-4 bg-card-theme glass-surface rounded-2xl border border-theme shadow-xs flex flex-col overflow-hidden max-h-[700px]">
           {/* Search Bar */}
           <div className="p-3 border-b border-theme relative">
             <Search className="w-3.5 h-3.5 absolute left-6 top-5 text-secondary-theme" />
@@ -229,7 +229,7 @@ export const NotesView: React.FC = () => {
         </div>
 
         {/* Right Column: Full Editor & Viewer (8 cols) */}
-        <div className="lg:col-span-8 bg-card-theme rounded-2xl border border-theme shadow-xs flex flex-col p-6 overflow-hidden">
+        <div className="lg:col-span-8 bg-card-theme glass-surface rounded-2xl border border-theme shadow-xs flex flex-col p-6 overflow-hidden">
           {activeNote ? (
             <div className="flex-1 flex flex-col space-y-4">
               {/* Note Header Toolbar */}

@@ -33,6 +33,23 @@
     --accent-border: #bfdbfe;
     --accent-text: #1d4ed8;
     --accent-ring: rgba(37, 99, 235, 0.25);
+
+    --glass-panel-opacity: 70%;
+    --glass-card-opacity: 64%;
+    --glass-card-hover-opacity: 72%;
+    --glass-shell-opacity: 60%;
+    --glass-modal-opacity: 84%;
+    --glass-outline-opacity: 38%;
+    --glass-shell-outline-opacity: 32%;
+    --glass-panel-blur: 12px;
+    --glass-card-blur: 10px;
+    --glass-shell-blur: 12px;
+    --glass-modal-blur: 18px;
+    --glass-outline: rgba(255, 255, 255, 0.9);
+    --glass-specular: rgba(255, 255, 255, 0.72);
+    --glass-reflection: rgba(255, 255, 255, 0.16);
+    --glass-inner-edge: rgba(255, 255, 255, 0.34);
+    --glass-shadow-color: rgba(15, 23, 42, 0.14);
   }
 
   .dark {
@@ -64,6 +81,18 @@
     --accent-border: rgba(37, 99, 235, 0.35);
     --accent-text: #60a5fa;
     --accent-ring: rgba(59, 130, 246, 0.3);
+
+    --glass-panel-opacity: 62%;
+    --glass-card-opacity: 56%;
+    --glass-card-hover-opacity: 64%;
+    --glass-shell-opacity: 52%;
+    --glass-modal-opacity: 80%;
+    --glass-outline-opacity: 30%;
+    --glass-shell-outline-opacity: 25%;
+    --glass-specular: rgba(255, 255, 255, 0.26);
+    --glass-reflection: rgba(255, 255, 255, 0.08);
+    --glass-inner-edge: rgba(255, 255, 255, 0.14);
+    --glass-shadow-color: rgba(0, 0, 0, 0.3);
   }
 
   /* Accent Color Variants */
@@ -161,10 +190,81 @@
     min-height: 100vh;
     overflow-x: hidden;
   }
+
+  #root {
+    position: relative;
+    isolation: isolate;
+    min-height: 100vh;
+  }
+
+  #root::before {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    content: "";
+    pointer-events: none;
+    background: var(--wallpaper-background, none);
+    background-position: center;
+    background-size: cover;
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+
+  :root[data-wallpaper-mode="full"] {
+    --app-surface: color-mix(in srgb, var(--bg-app) 44%, transparent);
+    --glass-panel-opacity: 62%;
+    --glass-card-opacity: 56%;
+    --glass-card-hover-opacity: 64%;
+    --glass-shell-opacity: 52%;
+    --glass-modal-opacity: 80%;
+  }
+
+  :root.dark[data-wallpaper-mode="full"] {
+    --app-surface: color-mix(in srgb, var(--bg-app) 18%, transparent);
+    --glass-panel-opacity: 56%;
+    --glass-card-opacity: 50%;
+    --glass-card-hover-opacity: 58%;
+    --glass-shell-opacity: 46%;
+    --glass-modal-opacity: 76%;
+  }
+
+  :root[data-wallpaper-mode="full"] #root::before {
+    opacity: 1;
+  }
+
+  :root[data-wallpaper-mode="subtle"] {
+    --app-surface: color-mix(in srgb, var(--bg-app) 58%, transparent);
+    --glass-panel-opacity: 78%;
+    --glass-card-opacity: 72%;
+    --glass-card-hover-opacity: 80%;
+    --glass-shell-opacity: 68%;
+    --glass-modal-opacity: 90%;
+  }
+
+  :root.dark[data-wallpaper-mode="subtle"] {
+    --app-surface: color-mix(in srgb, var(--bg-app) 46%, transparent);
+    --glass-panel-opacity: 72%;
+    --glass-card-opacity: 66%;
+    --glass-card-hover-opacity: 74%;
+    --glass-shell-opacity: 62%;
+    --glass-modal-opacity: 86%;
+  }
+
+  :root[data-wallpaper-mode="subtle"] #root::before {
+    opacity: 0.45;
+    filter: blur(8px);
+    transform: scale(1.02);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #root::before {
+      transition: none;
+    }
+  }
 }
 
 /* Custom DayFlow Utility Classes */
-.bg-app { background-color: var(--bg-app); }
+.bg-app { background-color: var(--app-surface, var(--bg-app)); }
 .bg-sidebar { background-color: var(--bg-sidebar); }
 .bg-card-theme { background-color: var(--bg-card); }
 .bg-card-hover:hover { background-color: var(--bg-card-hover); }
@@ -189,6 +289,149 @@
 .border-accent-theme { border-color: var(--accent); }
 .border-accent-light-theme { border-color: var(--accent-border); }
 .ring-accent-theme:focus { --tw-ring-color: var(--accent-ring); }
+
+.glass-surface {
+  --glass-surface-base: var(--bg-card);
+  --glass-surface-opacity: var(--glass-panel-opacity);
+  --glass-surface-outline-opacity: var(--glass-outline-opacity);
+  --glass-surface-blur: var(--glass-panel-blur);
+  --glass-surface-saturation: 155%;
+  background-color: var(--glass-surface-base);
+  background-image:
+    linear-gradient(180deg, var(--glass-specular), transparent),
+    radial-gradient(ellipse at 12% 0%, var(--glass-reflection), transparent 64%);
+  background-size: 100% 1px, 100% 100%;
+  background-repeat: no-repeat;
+  border-color: var(--border-default);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 0 0 1px var(--glass-inner-edge),
+    0 14px 36px var(--glass-shadow-color);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.glass-surface--shell {
+  --glass-surface-base: var(--bg-sidebar);
+  --glass-surface-opacity: var(--glass-shell-opacity);
+  --glass-surface-outline-opacity: var(--glass-shell-outline-opacity);
+  --glass-surface-blur: var(--glass-shell-blur);
+  --glass-surface-saturation: 170%;
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 0 0 1px var(--glass-inner-edge),
+    0 14px 40px var(--glass-shadow-color);
+}
+
+.glass-surface--card {
+  --glass-surface-opacity: var(--glass-card-opacity);
+  --glass-surface-blur: var(--glass-card-blur);
+  --glass-surface-saturation: 145%;
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 0 0 1px var(--glass-inner-edge),
+    0 8px 26px var(--glass-shadow-color);
+}
+
+.glass-surface--dashboard > * > .glass-surface {
+  --glass-surface-opacity: var(--glass-card-opacity);
+  --glass-surface-blur: var(--glass-card-blur);
+  --glass-surface-saturation: 145%;
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 0 0 1px var(--glass-inner-edge),
+    0 8px 26px var(--glass-shadow-color);
+}
+
+.glass-surface--elevated {
+  --glass-surface-base: var(--bg-modal);
+  --glass-surface-opacity: var(--glass-modal-opacity);
+  --glass-surface-blur: var(--glass-modal-blur);
+  --glass-surface-saturation: 170%;
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 0 0 1px var(--glass-inner-edge),
+    0 24px 64px var(--glass-shadow-color);
+}
+
+@supports (background-color: color-mix(in srgb, white 90%, transparent)) {
+  .glass-surface {
+    background-color: color-mix(in srgb, var(--glass-surface-base) var(--glass-surface-opacity), transparent);
+    border-color: color-mix(in srgb, var(--glass-outline) var(--glass-surface-outline-opacity), transparent);
+  }
+
+  .glass-surface--card:hover {
+    background-color: color-mix(in srgb, var(--bg-card) var(--glass-card-hover-opacity), transparent);
+  }
+
+  .glass-surface--dashboard > * > .glass-surface:hover {
+    background-color: color-mix(in srgb, var(--bg-card) var(--glass-card-hover-opacity), transparent);
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .glass-surface {
+    backdrop-filter: blur(var(--glass-surface-blur)) saturate(var(--glass-surface-saturation));
+  }
+}
+
+@supports (-webkit-backdrop-filter: blur(1px)) {
+  .glass-surface {
+    -webkit-backdrop-filter: blur(var(--glass-surface-blur)) saturate(var(--glass-surface-saturation));
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-surface {
+    background-color: var(--glass-surface-base);
+    border-color: var(--border-default);
+    background-image: none;
+    box-shadow: var(--shadow-elevated);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-surface--card:hover {
+    border-color: var(--glass-inner-edge);
+    box-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      inset 0 0 0 1px var(--glass-inner-edge),
+      0 16px 36px var(--glass-shadow-color);
+    transform: translateY(-1px);
+  }
+
+  .glass-surface--dashboard > * > .glass-surface:hover {
+    border-color: var(--glass-inner-edge);
+    box-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      inset 0 0 0 1px var(--glass-inner-edge),
+      0 16px 36px var(--glass-shadow-color);
+    transform: translateY(-1px);
+  }
+}
+
+.glass-surface--highlight {
+  background-color: var(--accent-light);
+  border-color: var(--accent);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --glass-panel-blur: 9px;
+    --glass-card-blur: 8px;
+    --glass-shell-blur: 10px;
+    --glass-modal-blur: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-surface {
+    transition: none;
+  }
+}
 
 @keyframes streak-popover-enter {
   from {

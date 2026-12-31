@@ -252,7 +252,7 @@ export const TasksView: React.FC = () => {
 
       {/* Filter and Sort Toolbar (When not in kanban view) */}
       {activeTab !== 'kanban' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 bg-card-theme p-3 rounded-2xl border border-theme shadow-xs text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 bg-card-theme glass-surface p-3 rounded-2xl border border-theme shadow-xs text-xs">
           {/* Search */}
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-secondary-theme" />
@@ -323,7 +323,7 @@ export const TasksView: React.FC = () => {
 
       {/* VIEW: LIST (Today, Upcoming, Overdue, Completed, All) */}
       {activeTab !== 'kanban' && (
-        <div className="bg-card-theme rounded-2xl border border-theme shadow-xs overflow-hidden">
+        <div className="bg-card-theme glass-surface rounded-2xl border border-theme shadow-xs overflow-hidden">
           {filteredTasks.length === 0 ? (
             <div className="py-16 text-center text-secondary-theme">
               <CheckCircle2 className="w-10 h-10 mx-auto text-muted-theme opacity-30 mb-3" />
@@ -474,7 +474,7 @@ export const TasksView: React.FC = () => {
             }}
             onDragLeave={() => setDragOverColumn(null)}
             onDrop={(event) => void handleTaskDrop(event, 'todo')}
-            className={`bg-secondary-theme/40 rounded-2xl border p-4 flex flex-col transition-colors ${dragOverColumn === 'todo' ? 'border-accent-theme bg-accent-light-theme/30' : 'border-theme'}`}
+            className={`glass-surface rounded-2xl border p-4 flex flex-col transition-colors ${dragOverColumn === 'todo' ? 'glass-surface--highlight' : ''}`}
           >
             <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
               <div className="flex items-center gap-2">
@@ -539,7 +539,7 @@ export const TasksView: React.FC = () => {
             }}
             onDragLeave={() => setDragOverColumn(null)}
             onDrop={(event) => void handleTaskDrop(event, 'in_progress')}
-            className={`bg-secondary-theme/40 rounded-2xl border p-4 flex flex-col transition-colors ${dragOverColumn === 'in_progress' ? 'border-accent-theme bg-accent-light-theme/30' : 'border-theme'}`}
+            className={`glass-surface rounded-2xl border p-4 flex flex-col transition-colors ${dragOverColumn === 'in_progress' ? 'glass-surface--highlight' : ''}`}
           >
             <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
               <div className="flex items-center gap-2">
@@ -602,7 +602,7 @@ export const TasksView: React.FC = () => {
             }}
             onDragLeave={() => setDragOverColumn(null)}
             onDrop={(event) => void handleTaskDrop(event, 'completed')}
-            className={`bg-secondary-theme/40 rounded-2xl border p-4 flex flex-col transition-colors ${dragOverColumn === 'completed' ? 'border-accent-theme bg-accent-light-theme/30' : 'border-theme'}`}
+            className={`glass-surface rounded-2xl border p-4 flex flex-col transition-colors ${dragOverColumn === 'completed' ? 'glass-surface--highlight' : ''}`}
           >
             <div className="flex items-center justify-between pb-3 border-b border-theme mb-3">
               <div className="flex items-center gap-2">

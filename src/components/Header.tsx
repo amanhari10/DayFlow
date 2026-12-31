@@ -76,7 +76,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar, onOpenNotif
   const quickAddShortcut = formatShortcut('N', true);
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-sidebar/80 backdrop-blur-md border-b border-theme flex items-center justify-between gap-2 px-3 sm:px-6">
+    <header className="sticky top-0 z-30 h-16 bg-sidebar glass-surface glass-surface--shell border-b border-theme flex items-center justify-between gap-2 px-3 sm:px-6">
       {/* Left: Mobile hamburger & Greeting / Date */}
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
@@ -151,10 +151,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar, onOpenNotif
         <button
           onClick={() => setIsQuickAddOpen(true)}
           className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl bg-accent-theme px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-hover"
-          title={`Quick Add (${quickAddShortcut})`}
+          title={`Quick Capture (${quickAddShortcut})`}
+          aria-label="Open Quick Capture"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Add</span>
+          <span className="hidden sm:inline">Capture</span>
           <kbd className="hidden lg:inline-block text-[10px] opacity-75 font-mono">
             {quickAddShortcut}
           </kbd>

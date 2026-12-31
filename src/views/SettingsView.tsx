@@ -21,11 +21,12 @@ import {
   Check,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ThemeMode, AccentColor, Priority, CalendarViewType, UserSettings } from '../types';
+import { ThemeMode, WallpaperMode, AccentColor, Priority, CalendarViewType, UserSettings } from '../types';
 import { exportTasksToCSV, exportEventsToCSV, exportBirthdaysToCSV, downloadBlob } from '../utils/helpers';
 import { CURRENCY_OPTIONS } from '../utils/currency';
 import { QuickLinksPanel } from '../components/QuickLinksPanel';
 import { AccountSettingsPanel } from '../components/AccountSettingsPanel';
+import { WALLPAPER_THEMES } from '../theme/wallpapers';
 
 type SidebarSectionKey = keyof UserSettings['sidebarSections'];
 
@@ -231,7 +232,7 @@ export const SettingsView: React.FC = () => {
               <Palette className="w-4 h-4 text-accent-theme" /> Theme & Appearance
             </h3>
             <p className="text-xs text-secondary-theme">
-              Choose your lighting mode and brand accent color across the entire interface.
+              Personalize your lighting, wallpaper, and brand accent across DayFlow.
             </p>
           </div>
         </div>
@@ -258,6 +259,86 @@ export const SettingsView: React.FC = () => {
               >
                 <Icon className="w-5 h-5" />
                 <span className="text-xs">{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-secondary-theme">
+                Wallpaper
+              </label>
+              <p className="mt-1 text-xs text-secondary-theme">
+                Changes preview immediately and sync with your account.
+              </p>
+            </div>
+            <span className="text-xs font-medium text-secondary-theme">
+              {WALLPAPER_THEMES.find((theme) => theme.id === settings.wallpaperTheme)?.name ?? 'Midnight'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {WALLPAPER_THEMES.map((wallpaper) => {
+              const isSelected = settings.wallpaperTheme === wallpaper.id;
+              return (
+                <button
+                  key={wallpaper.id}
+                  type="button"
+                  onClick={() => void updateSettings({ wallpaperTheme: wallpaper.id })}
+                  aria-pressed={isSelected}
+                  className={`group overflow-hidden rounded-xl border text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-theme ${
+                    isSelected
+                      ? 'border-accent-theme ring-2 ring-accent-theme'
+                      : 'border-theme hover:border-strong-theme'
+                  }`}
+                >
+                  <span
+                    className="relative block h-16 overflow-hidden sm:h-20"
+                    style={{ background: wallpaper.background }}
+                    aria-hidden="true"
+                  >
+                    <span className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/50 to-transparent" />
+                    {isSelected && (
+                      <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-white text-slate-900 shadow">
+                        <Check className="h-3 w-3" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="block bg-card-theme px-2.5 py-2">
+                    <span className="block text-xs font-semibold text-primary-theme">{wallpaper.name}</span>
+                    <span className="mt-0.5 block truncate text-[10px] text-secondary-theme">
+                      {wallpaper.description}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-secondary-theme">
+            Wallpaper display
+          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {([
+              { mode: 'full' as WallpaperMode, title: 'Full wallpaper', description: 'A vivid backdrop behind your workspace.' },
+              { mode: 'subtle' as WallpaperMode, title: 'Subtle wallpaper', description: 'Soft, muted color for a quieter canvas.' },
+            ]).map(({ mode, title, description }) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => void updateSettings({ wallpaperMode: mode })}
+                aria-pressed={settings.wallpaperMode === mode}
+                className={`rounded-xl border p-3 text-left transition-colors ${
+                  settings.wallpaperMode === mode
+                    ? 'border-accent-theme bg-accent-light-theme'
+                    : 'border-theme bg-secondary-theme hover:bg-card-hover'
+                }`}
+              >
+                <span className="block text-xs font-semibold text-primary-theme">{title}</span>
+                <span className="mt-1 block text-[11px] text-secondary-theme">{description}</span>
               </button>
             ))}
           </div>

@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { X, CheckSquare, Calendar, Gift, Flame, FileText } from 'lucide-react';
+import { X, CheckSquare, Calendar, Gift, Flame, FileText, Lightbulb, Bell } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Priority, EventCategory, RelationshipType, HabitFrequency, NoteCategory } from '../../types';
 import { getTodayDateString } from '../../utils/helpers';
@@ -22,12 +22,12 @@ export const QuickAddModal: React.FC = () => {
     addNote,
   } = useApp();
 
-  const sanitizeTab = (tab: string): 'task' | 'event' | 'birthday' | 'habit' | 'note' => {
-    if (tab === 'event' || tab === 'birthday' || tab === 'habit' || tab === 'note') return tab;
+  const sanitizeTab = (tab: string): 'task' | 'event' | 'birthday' | 'habit' | 'note' | 'idea' | 'reminder' => {
+    if (tab === 'event' || tab === 'birthday' || tab === 'habit' || tab === 'note' || tab === 'idea' || tab === 'reminder') return tab;
     return 'task';
   };
 
-  const [activeTab, setActiveTab] = useState<'task' | 'event' | 'birthday' | 'habit' | 'note'>(sanitizeTab(quickAddTab));
+  const [activeTab, setActiveTab] = useState<'task' | 'event' | 'birthday' | 'habit' | 'note' | 'idea' | 'reminder'>(sanitizeTab(quickAddTab));
 
   // Sync tab if opened via specific shortcut
   React.useEffect(() => {
@@ -38,6 +38,9 @@ export const QuickAddModal: React.FC = () => {
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDueDate, setTaskDueDate] = useState(getTodayDateString());
   const [taskPriority, setTaskPriority] = useState<Priority>('medium');
+  const [reminderTitle, setReminderTitle] = useState('');
+  const [reminderDate, setReminderDate] = useState(getTodayDateString());
+  const [reminderTime, setReminderTime] = useState('09:00');
 
   const [eventTitle, setEventTitle] = useState('');
   const [eventDate, setEventDate] = useState(getTodayDateString());
@@ -54,12 +57,19 @@ export const QuickAddModal: React.FC = () => {
   const [noteTitle, setNoteTitle] = useState('');
   const [noteContent, setNoteContent] = useState('');
   const [noteCategory, setNoteCategory] = useState<NoteCategory>('general');
+  const [error, setError] = useState('');
 
   React.useEffect(() => {
     if (isQuickAddOpen) {
       setTaskDueDate(getTodayDateString());
+      setReminderDate(getTodayDateString());
+      setError('');
     }
   }, [isQuickAddOpen]);
+
+  React.useEffect(() => {
+    setError('');
+  }, [activeTab]);
 
   if (!isQuickAddOpen) return null;
 
@@ -70,20 +80,54 @@ export const QuickAddModal: React.FC = () => {
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) return;
-    await addTask({
-      title: taskTitle.trim(),
-      description: '',
-      dueDate: taskDueDate,
-      priority: taskPriority,
-      status: 'todo',
-      category: 'Work',
-      tags: [],
-      subtasks: [],
-      recurrence: 'none',
-      reminder: false,
-      reminderMode: 'none',
-    });
+    try {
+      await addTask({
+        title: taskTitle.trim(),
+        description: '',
+        dueDate: taskDueDate,
+        priority: taskPriority,
+        status: 'todo',
+        category: 'Work',
+        tags: [],
+        subtasks: [],
+        recurrence: 'none',
+        reminder: false,
+        reminderMode: 'none',
+      });
+    } catch (saveError) {
+      console.error('Unable to capture task:', saveError);
+      setError(saveError instanceof Error ? saveError.message : 'The task could not be saved.');
+      return;
+    }
     setTaskTitle('');
+    handleClose();
+  };
+
+  const handleCreateReminder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reminderTitle.trim()) return;
+    try {
+      await addTask({
+        title: reminderTitle.trim(),
+        description: '',
+        dueDate: reminderDate,
+        dueTime: reminderTime,
+        priority: 'medium',
+        status: 'todo',
+        category: 'Personal',
+        tags: [],
+        subtasks: [],
+        recurrence: 'none',
+        reminder: true,
+        reminderMode: 'reminder',
+        reminderMinutesBefore: 15,
+      });
+    } catch (saveError) {
+      console.error('Unable to save reminder:', saveError);
+      setError(saveError instanceof Error ? saveError.message : 'The reminder could not be saved.');
+      return;
+    }
+    setReminderTitle('');
     handleClose();
   };
 
@@ -139,13 +183,20 @@ export const QuickAddModal: React.FC = () => {
   const handleCreateNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!noteTitle.trim() && !noteContent.trim()) return;
-    await addNote({
-      title: noteTitle.trim() || 'Quick Note',
-      content: noteContent.trim(),
-      category: noteCategory,
-      pinned: false,
-      tags: ['QuickCapture'],
-    });
+    const isIdea = activeTab === 'idea';
+    try {
+      await addNote({
+        title: noteTitle.trim() || (isIdea ? 'Quick Idea' : 'Quick Note'),
+        content: noteContent.trim(),
+        category: isIdea ? 'ideas' : noteCategory,
+        pinned: false,
+        tags: ['QuickCapture'],
+      });
+    } catch (saveError) {
+      console.error(`Unable to save ${isIdea ? 'idea' : 'note'}:`, saveError);
+      setError(saveError instanceof Error ? saveError.message : `The ${isIdea ? 'idea' : 'note'} could not be saved.`);
+      return;
+    }
     setNoteTitle('');
     setNoteContent('');
     handleClose();
@@ -158,7 +209,7 @@ export const QuickAddModal: React.FC = () => {
         role="dialog"
       >
         <div className="flex items-center justify-between pb-3 border-b border-theme">
-          <h2 className="text-lg font-bold tracking-tight">Quick Add</h2>
+          <h2 className="text-lg font-bold tracking-tight">Quick Capture</h2>
           <button
             onClick={handleClose}
             className="p-1.5 rounded-lg text-secondary-theme hover:bg-card-hover"
@@ -166,6 +217,12 @@ export const QuickAddModal: React.FC = () => {
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {error && (
+          <p role="alert" className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
+            {error}
+          </p>
+        )}
 
         {/* Tab switchers */}
         <div className="flex gap-1.5 p-1 bg-secondary-theme rounded-xl border border-theme mt-4 text-xs font-semibold overflow-x-auto">
@@ -179,6 +236,17 @@ export const QuickAddModal: React.FC = () => {
             }`}
           >
             <CheckSquare className="w-3.5 h-3.5" /> Task
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('reminder')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
+              activeTab === 'reminder'
+                ? 'bg-card-theme text-primary-theme shadow-xs'
+                : 'text-secondary-theme hover:text-primary-theme'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" /> Reminder
           </button>
           <button
             type="button"
@@ -224,6 +292,17 @@ export const QuickAddModal: React.FC = () => {
           >
             <FileText className="w-3.5 h-3.5" /> Note
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('idea')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
+              activeTab === 'idea'
+                ? 'bg-card-theme text-primary-theme shadow-xs'
+                : 'text-secondary-theme hover:text-primary-theme'
+            }`}
+          >
+            <Lightbulb className="w-3.5 h-3.5" /> Idea
+          </button>
         </div>
 
         {/* Tab content */}
@@ -261,6 +340,43 @@ export const QuickAddModal: React.FC = () => {
                 className="w-full mt-2 py-2.5 rounded-xl bg-accent-theme text-white text-sm font-semibold hover:bg-accent-hover transition-colors"
               >
                 Create Task
+              </button>
+            </form>
+          )}
+
+          {activeTab === 'reminder' && (
+            <form onSubmit={handleCreateReminder} className="space-y-3">
+              <input
+                type="text"
+                aria-label="Reminder title"
+                placeholder="What should DayFlow remind you about?"
+                value={reminderTitle}
+                onChange={(e) => setReminderTitle(e.target.value)}
+                className="w-full rounded-xl border border-theme bg-input-theme px-3.5 py-2.5 text-sm font-medium focus:ring-2 ring-accent-theme focus:outline-hidden"
+                autoFocus
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <DateTimePicker
+                  type="date"
+                  value={reminderDate}
+                  onChange={setReminderDate}
+                  ariaLabel="Reminder date"
+                />
+                <DateTimePicker
+                  type="time"
+                  value={reminderTime}
+                  onChange={setReminderTime}
+                  ariaLabel="Reminder time"
+                />
+              </div>
+              <p className="text-[11px] text-secondary-theme">
+                Saved as a task reminder 15 minutes before the deadline. Device delivery depends on notification permission and push setup.
+              </p>
+              <button
+                type="submit"
+                className="mt-2 w-full rounded-xl bg-accent-theme py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
+              >
+                Save Reminder
               </button>
             </form>
           )}
@@ -364,11 +480,12 @@ export const QuickAddModal: React.FC = () => {
             </form>
           )}
 
-          {activeTab === 'note' && (
+          {(activeTab === 'note' || activeTab === 'idea') && (
             <form onSubmit={handleCreateNote} className="space-y-3">
               <input
                 type="text"
-                placeholder="Note title..."
+                placeholder={activeTab === 'idea' ? 'Idea title...' : 'Note title...'}
+                aria-label={activeTab === 'idea' ? 'Idea title' : 'Note title'}
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
                 className="w-full px-3.5 py-2 rounded-xl bg-input-theme border border-theme text-sm font-medium focus:ring-2 ring-accent-theme focus:outline-hidden"
@@ -376,7 +493,8 @@ export const QuickAddModal: React.FC = () => {
               />
               <textarea
                 rows={3}
-                placeholder="Quick thoughts, ideas, or journal snippet..."
+                placeholder={activeTab === 'idea' ? 'Capture the idea while it is fresh...' : 'Quick thoughts or a journal snippet...'}
+                aria-label={activeTab === 'idea' ? 'Idea details' : 'Note content'}
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
                 className="w-full px-3.5 py-2 rounded-xl bg-input-theme border border-theme text-sm resize-none focus:ring-2 ring-accent-theme focus:outline-hidden"
@@ -385,7 +503,7 @@ export const QuickAddModal: React.FC = () => {
                 type="submit"
                 className="w-full mt-2 py-2.5 rounded-xl bg-accent-theme text-white text-sm font-semibold hover:bg-accent-hover transition-colors"
               >
-                Save Note
+                {activeTab === 'idea' ? 'Save Idea' : 'Save Note'}
               </button>
             </form>
           )}

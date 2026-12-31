@@ -488,6 +488,18 @@ export interface ReviewRecord {
 // ---------------------------------------------------------------------------
 
 export type ThemeMode = 'light' | 'dark' | 'system';
+export type WallpaperTheme =
+  | 'midnight'
+  | 'aurora'
+  | 'ocean'
+  | 'forest'
+  | 'sandstone'
+  | 'lavender'
+  | 'sakura'
+  | 'sunset'
+  | 'himalaya'
+  | 'obsidian';
+export type WallpaperMode = 'full' | 'subtle';
 export type AccentColor = 'blue' | 'purple' | 'green' | 'orange' | 'rose';
 export type CalendarViewType = 'month' | 'week' | 'day' | 'agenda';
 
@@ -590,6 +602,8 @@ export interface UserSettings {
   name: string;
   avatarEmoji: string;
   themeMode: ThemeMode;
+  wallpaperTheme: WallpaperTheme;
+  wallpaperMode: WallpaperMode;
   accentColor: AccentColor;
   firstDayOfWeek: 'monday' | 'sunday';
   timeFormat: '12h' | '24h';

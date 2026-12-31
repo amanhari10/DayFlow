@@ -119,7 +119,7 @@ export const FocusView: React.FC = () => {
       {isSettingsOpen && (
         <form
           onSubmit={handleSaveDurations}
-          className="p-5 rounded-2xl bg-card-theme border border-theme shadow-xs space-y-4 animate-in fade-in duration-150"
+          className="p-5 rounded-2xl bg-card-theme glass-surface border border-theme shadow-xs space-y-4 animate-in fade-in duration-150"
         >
           <h3 className="font-bold text-sm text-primary-theme">Custom Pomodoro Intervals (Minutes)</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -182,7 +182,7 @@ export const FocusView: React.FC = () => {
       )}
 
       {/* Main Focus Card */}
-      <div className="bg-card-theme rounded-3xl border border-theme shadow-md p-6 sm:p-10 flex flex-col items-center justify-center relative overflow-hidden">
+      <div className="bg-card-theme glass-surface rounded-3xl border border-theme shadow-md p-6 sm:p-10 flex flex-col items-center justify-center relative overflow-hidden">
         {/* Interval Mode Selector Tabs */}
         <div className="flex items-center gap-1.5 p-1 bg-secondary-theme rounded-2xl border border-theme text-xs font-semibold mb-8">
           <button
@@ -350,21 +350,21 @@ export const FocusView: React.FC = () => {
 
       {/* Focus Stats & History Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 rounded-2xl bg-card-theme border border-theme shadow-xs">
+        <div className="p-4 rounded-2xl bg-card-theme glass-surface glass-surface--card border border-theme shadow-xs">
           <span className="text-xs text-secondary-theme font-medium">Today&apos;s Focus Time</span>
           <p className="text-2xl font-extrabold text-primary-theme font-mono mt-1">
             {totalFocusMinutesToday} mins
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-card-theme border border-theme shadow-xs">
+        <div className="p-4 rounded-2xl bg-card-theme glass-surface glass-surface--card border border-theme shadow-xs">
           <span className="text-xs text-secondary-theme font-medium">Completed Sessions Today</span>
           <p className="text-2xl font-extrabold text-primary-theme font-mono mt-1">
             {todaySessions.length}
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-card-theme border border-theme shadow-xs">
+        <div className="p-4 rounded-2xl bg-card-theme glass-surface glass-surface--card border border-theme shadow-xs">
           <span className="text-xs text-secondary-theme font-medium">Total Lifetime Focus Time</span>
           <p className="text-2xl font-extrabold text-primary-theme font-mono mt-1">
             {Math.round(
@@ -377,7 +377,7 @@ export const FocusView: React.FC = () => {
 
       {/* Recent Focus Log */}
       {focusSessions.length > 0 && (
-        <div className="bg-card-theme rounded-2xl border border-theme shadow-xs p-5 space-y-3">
+        <div className="bg-card-theme glass-surface rounded-2xl border border-theme shadow-xs p-5 space-y-3">
           <h3 className="font-bold text-sm text-primary-theme">Recent Completed Sessions</h3>
           <div className="divide-y divide-theme max-h-56 overflow-y-auto">
             {focusSessions.slice(0, 10).map((s) => (

@@ -358,7 +358,7 @@ export const CalendarView: React.FC = () => {
 
       {/* VIEW: MONTH */}
       {calendarView === 'month' && (
-        <div className="bg-card-theme rounded-2xl border border-theme shadow-xs overflow-hidden">
+        <div className="bg-card-theme glass-surface rounded-2xl border border-theme shadow-xs overflow-hidden">
           {/* Weekday headers */}
           <div className="grid grid-cols-7 border-b border-theme bg-secondary-theme/50 text-center text-xs font-bold text-secondary-theme py-2.5">
             {weekdayHeaders.map((day) => (
@@ -472,7 +472,7 @@ export const CalendarView: React.FC = () => {
 
       {/* VIEW: WEEK */}
       {calendarView === 'week' && (
-        <div className="bg-card-theme rounded-2xl border border-theme shadow-xs overflow-hidden">
+        <div className="bg-card-theme glass-surface rounded-2xl border border-theme shadow-xs overflow-hidden">
           <div className="grid grid-cols-7 divide-x divide-theme border-b border-theme text-center py-3 bg-secondary-theme/50">
             {weekDays.map((w) => (
               <div key={w.dateStr} className="px-2">
@@ -552,7 +552,7 @@ export const CalendarView: React.FC = () => {
 
       {/* VIEW: DAY */}
       {calendarView === 'day' && (
-        <div className="bg-card-theme rounded-2xl border border-theme shadow-xs p-6 space-y-4">
+        <div className="bg-card-theme glass-surface rounded-2xl border border-theme shadow-xs p-6 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-theme">
             <div>
               <h3 className="text-lg font-bold text-primary-theme">
@@ -666,7 +666,7 @@ export const CalendarView: React.FC = () => {
 
       {/* VIEW: AGENDA */}
       {calendarView === 'agenda' && (
-        <div className="bg-card-theme rounded-2xl border border-theme shadow-xs p-6 space-y-4">
+        <div className="bg-card-theme glass-surface rounded-2xl border border-theme shadow-xs p-6 space-y-4">
           <h3 className="font-bold text-lg text-primary-theme pb-2 border-b border-theme">
             Upcoming Chronological Agenda
           </h3>
